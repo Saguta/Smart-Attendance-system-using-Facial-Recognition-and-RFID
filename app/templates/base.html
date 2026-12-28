@@ -8,20 +8,36 @@
 <body>
 <header>
   <a class="brand" href="/">Smart Attendance</a>
+  <nav aria-label="Main">
+    <a href="/">Home</a>
   {% if g.user %}
-    <a href="{{ url_for('dashboard') }}">{{ g.user.full_name }}</a>
-    {% if g.user.role == 'teacher' %}<a href="{{ url_for('reports') }}">Reports</a>{% endif %}
-    <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="plain">Sign out</button></form>
+    {% if g.user.role == 'student' %}
+      <a href="{{ url_for('dashboard') }}">My attendance</a>
+      <a href="{{ url_for('dashboard', view='classes') }}">Classes</a>
+      <a href="{{ url_for('dashboard', view='face') }}">Face photos</a>
+    {% elif g.user.role == 'teacher' %}
+      <a href="{{ url_for('dashboard') }}">Classes</a>
+      <a href="{{ url_for('reports') }}">Reports</a>
+    {% else %}
+      <a href="{{ url_for('dashboard') }}">People</a>
+    {% endif %}
+    <a href="{{ url_for('profile') }}">My profile</a>
   {% else %}
     <a href="{{ url_for('login') }}">Sign in</a>
-    <a href="{{ url_for('signup', role='student') }}">Student sign-up</a>
-    <a href="{{ url_for('signup', role='teacher') }}">Teacher sign-up</a>
+    <a href="{{ url_for('signup', role='student') }}">I'm a student</a>
+    <a href="{{ url_for('signup', role='teacher') }}">I'm a teacher</a>
+  {% endif %}
+  </nav>
+  {% if g.user %}
+  <div class="who"><span class="avatar">{{ g.user.full_name|first }}</span><span>{{ g.user.full_name }}<br><small>{{ g.user.role|capitalize }}</small></span>
+    <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="plain">Sign out</button></form></div>
   {% endif %}
 </header>
-<main>
+<main class="{% block width %}{% endblock %}">
   {% for m in get_flashed_messages() %}<p class="flash" role="status">{{ m }}</p>{% endfor %}
   {% block body %}{% endblock %}
 </main>
+<script src="{{ url_for('static', filename='ui.js') }}"></script>
 {% block script %}{% endblock %}
 </body>
 </html>

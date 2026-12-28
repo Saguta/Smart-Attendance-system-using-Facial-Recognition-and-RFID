@@ -5,8 +5,22 @@ present only when the card and the face belong to the same enrolled person. For 
 can instead choose card only or face only. A second check-in 10 minutes or more after arriving is
 recorded as the departure.
 
-> **Status:** first version. The Python code has not been run or tested yet, the Arduino
-> sketch has not been compiled, and the Fabric notebook has not been run in Fabric.
+> **Status:** the automated tests pass and the demo runs on Windows. Face recognition has not been tried
+> with real faces, the Arduino sketch has not been compiled, and the Fabric notebook has not been run in Fabric.
+
+## Screenshots
+
+Taken from the demo, using made-up data.
+
+![Homepage](docs/screenshots/homepage.png)
+
+| Student sign-up | Teacher's classes |
+|---|---|
+| ![Student sign-up](docs/screenshots/student-signup.png) | ![Teacher classes](docs/screenshots/teacher-classes.png) |
+| **Check-in** | **Reports** |
+| ![Check-in screen](docs/screenshots/check-in.png) | ![Reports](docs/screenshots/reports.png) |
+| **Student's attendance** | **Administrator** |
+| ![Student attendance](docs/screenshots/student.png) | ![Administrator](docs/screenshots/admin.png) |
 
 ## How it fits together
 
@@ -26,7 +40,7 @@ RC522 + Arduino Mega --serial--> bridge --HTTP--> web app (Flask, SQLite, webcam
 ## Run it (Windows)
 
 ```powershell
-.\setup.bat        # once: downloads Python, Java, packages and face models
+.\setup.bat        # once: downloads Python (from nuget.org), Java, packages and face models
 .\run.bat demo     # sample data at http://127.0.0.1:5000
 .\run.bat          # your own, empty database
 .\run.bat test     # automated tests
@@ -55,7 +69,7 @@ also pretend the face matches or not. To imitate the reader, run `.\run.bat brid
 
 ## Sample data
 
-`python sample_data/generate.py` creates two classes, 12 students and five days of scans, including
+The sample files are in `sample_data/`. `sample_data/generate.py` creates them: two classes, 12 students and five days of scans, including
 unknown cards, borrowed cards, double taps, re-sent events and broken records.
 `sample_data/expected.json` holds the results the pipeline should produce.
 

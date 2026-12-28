@@ -1,7 +1,7 @@
 param([ValidateSet('app','demo','pipeline','demo-pipeline','test','bridge')][string]$task = 'app',
       [Parameter(ValueFromRemainingArguments)]$rest)
 $home_ = Join-Path $env:LOCALAPPDATA 'SmartAttendance'
-$py = "$home_\venv\Scripts\python.exe"
+$py = "$home_\env\Scripts\python.exe"
 $java = Get-ChildItem "$home_\java\*\bin\java.exe" -ErrorAction SilentlyContinue | Select-Object -First 1
 if (-not (Test-Path $py) -or -not $java) { Write-Host 'Run .\setup.bat first.'; exit 1 }
 $env:JAVA_HOME = Split-Path (Split-Path $java.FullName)

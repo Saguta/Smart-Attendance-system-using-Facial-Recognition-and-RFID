@@ -1,0 +1,9 @@
+{
+  "absent": 15,
+  "departure": 26,
+  "duplicate": 2,
+  "late": 8,
+  "present": 57,
+  "quarantine": 4,
+  "refused": 17
+}

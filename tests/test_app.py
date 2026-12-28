@@ -131,3 +131,67 @@ def test_session_modes_departure_and_admin(app, monkeypatch):
     post(admin, "/admin/users/2/remove")
     assert db.connect().execute("SELECT COUNT(*) FROM faces").fetchone()[0] == 0
     assert s.get("/dashboard").status_code == 302  # signed out
+
+
+def test_edit_own_profile(app):
+    t = teacher(app)
+    base = {"full_name": "New Name", "email": "t@example.com", "department": "CE"}
+    assert "Profile saved" in post(t, "/profile", **base).get_data(as_text=True)
+    changed = {**base, "email": "new@example.com"}
+    assert "current password" in post(t, "/profile", **changed).get_data(as_text=True)
+    assert "Profile saved" in post(t, "/profile", password="password1", **changed).get_data(as_text=True)
+
+
+def test_large_uploaded_photo_is_accepted(app, monkeypatch):
+    monkeypatch.setattr(face, "decode", lambda url: url)
+    monkeypatch.setattr(face, "embed", lambda img: np.array([1.0, 0.0], np.float32))
+    c = app.test_client()
+    r = post(c, "/signup/student", full_name="S", email="big@example.com", password="password1",
+             student_number="s9", consent="on", photo="x" * 2_000_000)
+    assert r.status_code == 200 and "My attendance" in r.get_data(as_text=True)
+
+
+def test_signed_in_navigation(app, monkeypatch):
+    s = student(app, monkeypatch)
+    for url in ("/login", "/signup/student", "/signup/teacher"):
+        assert s.get(url).headers["Location"] == "/dashboard", url
+    for url in ("/dashboard", "/dashboard/classes", "/dashboard/face", "/profile"):
+        assert s.get(url).status_code == 200, url
+    assert "My dashboard" in s.get("/").get_data(as_text=True)
+    assert "Sign in</a>" not in s.get("/").get_data(as_text=True)
+
+
+def test_automatic_camera_and_demo_pretence(app, monkeypatch):
+    monkeypatch.setattr(config, "DEMO_MODE", True)
+    t, s = teacher(app), student(app, monkeypatch)
+    post(t, "/classes", code="CS1", name="Class", late_after_min="10")
+    post(s, "/classes/1/join")
+    post(t, "/classes/1/start", mode="face")
+    token = csrf(t)
+
+    def check(**body):
+        return t.post("/kiosk/1/check", json=body, headers={"X-CSRF": token}).get_json()
+
+    first = check(auto=True, photo="me")
+    again = check(auto=True, photo="me")
+    assert first["title"] == "Checked in" and again["quiet"]
+    assert len(list((config.DATA_DIR / "landing" / "scans").glob("*.jsonl"))[0].read_text().splitlines()) == 1
+    # a student with face photos cannot be waved through by the demo pretence
+    assert not check(card_uid="AABBCCDD", photo="friend", simulate="match")["ok"]
+
+
+def test_face_scan_tolerates_a_missed_angle(app, monkeypatch):
+    def embed(img):
+        if img == "hidden":
+            raise face.FaceError("No face found.")
+        return np.array([1.0, 0.0], np.float32)
+
+    monkeypatch.setattr(face, "decode", lambda url: url)
+    monkeypatch.setattr(face, "embed", embed)
+    details = dict(full_name="S", password="password1", consent="on")
+    bad = post(app.test_client(), "/signup/student", email="a@example.com", student_number="a1",
+               photo=["me", "hidden", "hidden"], **details)
+    assert "No face found" in bad.get_data(as_text=True)
+    post(app.test_client(), "/signup/student", email="b@example.com", student_number="b1",
+         photo=["me", "me", "me", "hidden", "hidden"], **details)
+    assert db.connect().execute("SELECT COUNT(*) FROM faces").fetchone()[0] == 3

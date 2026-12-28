@@ -1,22 +1,29 @@
 {% extends "base.html" %}
+{% block width %}narrow{% endblock %}
 {% block body %}
-<h1>{{ role|capitalize }} sign-up</h1>
-<form class="stack" method="post">
+<h1>{% if role == 'student' %}Join as a student{% elif role == 'teacher' %}Join as a teacher{% else %}Set up the administrator{% endif %}</h1>
+<p class="soft">{% if role == 'student' %}Three short steps, then you can join your classes.{% elif role == 'teacher' %}You need the teacher code from your department.{% else %}This creates the one administrator account for a new installation.{% endif %}</p>
+{% if role == 'student' %}<ol class="steps"><li class="on">About you</li><li>Your card</li><li>Your face</li></ol>{% endif %}
+<form class="stack card" method="post" {% if role == 'student' %}data-wizard{% endif %}>
   <input type="hidden" name="csrf" value="{{ csrf }}">
-  <label>Full name<input name="full_name" id="full_name" value="{{ form.full_name }}" required></label>
-  <label>Email<input type="email" name="email" id="email" value="{{ form.email }}" required></label>
-  <label>Password (8 characters or more)<input type="password" name="password" id="password" minlength="8" required></label>
+  <div class="stack" data-step>
+  <label>Full name<input name="full_name" id="full_name" autocomplete="name" value="{{ form.full_name }}" required></label>
+  <label>Email<input type="email" name="email" id="email" autocomplete="email" value="{{ form.email }}" required></label>
+  <label for="password"><span>Password <span class="hint">(8 characters or more)</span></span></label>
+    <div class="eye"><input type="password" name="password" id="password" minlength="8" required><button type="button" class="plain" data-show="password">Show</button></div>
   {% if role != 'admin' %}<label>Department<input name="department" id="department" value="{{ form.department }}"></label>{% endif %}
-  {% if role == 'admin' %}
-    <p>This creates the one administrator account for a new installation.</p>
-  {% elif role == 'teacher' %}
-    <label>Teacher code<input name="teacher_code" id="teacher_code" required></label>
-  {% else %}
+  {% if role == 'teacher' %}<label>Teacher code<input name="teacher_code" id="teacher_code" required></label>{% endif %}
+  </div>
+  {% if role == 'student' %}
+  <div class="stack" data-step>
     <label>Student number<input name="student_number" id="student_number" value="{{ form.student_number }}" required></label>
-    <label>RFID card number (leave empty to get a virtual card)<input name="card_uid" id="card_uid" value="{{ form.card_uid }}" placeholder="A1B2C3D4"></label>
-    {% include "_face.html" %}
-  {% endif %}
-  <button>Create account</button>
+    <label>RFID card number<input name="card_uid" id="card_uid" value="{{ form.card_uid }}" placeholder="A1B2C3D4"></label>
+    <p class="hint">No card yet? Leave it empty and you get a virtual card number.</p>
+  </div>
+  <div class="stack" data-step>{% include "_face.html" %}</div>
+  <div class="row between"><button type="button" class="plain" data-back hidden>Back</button><button type="button" data-next hidden>Continue</button><button type="submit">Create account</button></div>
+  {% else %}<button class="big">Create account</button>{% endif %}
 </form>
+<p>Already registered? <a href="{{ url_for('login') }}">Sign in</a>.</p>
 {% endblock %}
 {% block script %}{% if role == 'student' %}<script src="{{ url_for('static', filename='camera.js') }}"></script>{% endif %}{% endblock %}

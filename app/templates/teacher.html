@@ -1,21 +1,28 @@
 {% extends "base.html" %}
 {% block body %}
 <h1>Your classes</h1>
-<div class="scroll"><table>
-  <tr><th>Code</th><th>Name</th><th>Students</th><th></th></tr>
+<p class="soft">Choose how students check in, then start the session.</p>
+<div class="grid">
   {% for c in classes %}
-  <tr><td>{{ c.code }}</td><td>{{ c.name }}</td><td>{{ c.students }}</td>
-    <td><form method="post" action="{{ url_for('start', class_id=c.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}">
-      {% if not c.open_session %}<select name="mode" id="mode-{{ c.id }}" aria-label="How to check in"><option value="both">Card and face</option><option value="rfid">Card only</option><option value="face">Face only</option></select>{% endif %}
-      <button>{{ 'Return to check-in' if c.open_session else 'Start session' }}</button></form></td></tr>
-  {% else %}<tr><td colspan="4">No classes yet. Add one below.</td></tr>{% endfor %}
-</table></div>
+  <article class="card">
+    <div class="row between"><h3>{{ c.code }}</h3>{% if c.open_session %}<span class="pill go">In session</span>{% endif %}</div>
+    <p>{{ c.name }}<br><span class="soft">{{ c.students }} students</span></p>
+    <form method="post" action="{{ url_for('start', class_id=c.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+      {% if not c.open_session %}<fieldset class="seg"><legend>Check in with</legend>
+        <label><input type="radio" name="mode" value="both" checked><span>Card and face</span></label>
+        <label><input type="radio" name="mode" value="rfid"><span>Card only</span></label>
+        <label><input type="radio" name="mode" value="face"><span>Face only</span></label></fieldset>{% endif %}
+      <button>{{ 'Return to check-in' if c.open_session else 'Start session' }}</button>
+    </form>
+  </article>
+  {% else %}<article class="card"><h3>No classes yet</h3><p>Add your first class below. Students can join it as soon as it exists.</p></article>{% endfor %}
+</div>
 <h2>Add a class</h2>
-<form class="stack" method="post" action="{{ url_for('new_class') }}">
+<form class="card grid" method="post" action="{{ url_for('new_class') }}">
   <input type="hidden" name="csrf" value="{{ csrf }}">
   <label>Code<input name="code" id="code" placeholder="CS101" required></label>
-  <label>Name<input name="name" id="name" required></label>
+  <label>Name<input name="name" id="name" placeholder="Programming basics" required></label>
   <label>Late after (minutes)<input type="number" name="late_after_min" id="late_after_min" value="10" min="0" max="180" required></label>
-  <button>Add class</button>
+  <div class="row"><button>Add class</button></div>
 </form>
 {% endblock %}

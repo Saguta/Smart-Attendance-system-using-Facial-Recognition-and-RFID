@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block width %}narrow{% endblock %}
+{% block body %}
+<h1>My profile</h1>
+<form class="stack card" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Full name<input name="full_name" id="full_name" value="{{ g.user.full_name }}" required></label>
+  <label>Email<input type="email" name="email" id="email" value="{{ g.user.email }}" required></label>
+  <label>Department<input name="department" id="department" value="{{ g.user.department }}"></label>
+  <label>New password <input type="password" name="new_password" id="new_password" minlength="8" autocomplete="new-password" placeholder="Leave empty to keep it"></label>
+  <label>Current password <input type="password" name="password" id="password" autocomplete="current-password" placeholder="Needed to change email or password"></label>
+  <button>Save changes</button>
+</form>
+{% if g.user.role == 'student' %}
+<p class="soft">Student number <strong>{{ g.user.student_number }}</strong> · card <strong>{{ g.user.card_uid }}</strong>. Ask the administrator to change these.<br>
+To retake your face photos, delete your face data on <a href="{{ url_for('dashboard', view='face') }}">Face photos</a>, then add new ones.</p>
+{% endif %}
+{% endblock %}

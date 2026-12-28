@@ -1,7 +1,9 @@
-<p>Take 3 photos, facing the camera with a slightly different angle each time. Click a photo to remove it.</p>
-<video muted playsinline></video>
-<div class="row"><button type="button" id="take">Take photo</button>
-  <label>Or upload photos<input type="file" id="upload" accept="image/*" multiple></label></div>
-<div class="shots"></div>
+<p class="hint">Press <strong>Start face scan</strong>, keep your face in the oval and slowly follow the instructions. Five photos are taken for you.</p>
+<div class="cam"><video muted playsinline aria-label="Camera preview"></video><p id="pose" role="status" hidden></p></div>
+<button type="button" id="scan" class="big">Start face scan</button>
+<details><summary class="hint">Take or upload photos one at a time instead</summary>
+  <div class="row between"><button type="button" class="plain" id="take">Take photo</button>
+    <label class="hint">Upload photos<input type="file" id="upload" accept="image/*" multiple></label></div></details>
+<div class="shots" aria-live="polite"></div>
 <label class="check"><input type="checkbox" name="consent" id="consent" required>
-  I agree that a numeric face template is stored on this computer to record my attendance. I can delete it at any time.</label>
+  <span>I agree that a numeric face template is stored on this computer to record my attendance. I can delete it at any time.</span></label>

@@ -1,12 +1,16 @@
 """Face detection (YuNet) and recognition (SFace) with OpenCV. Only embeddings are kept, never photos."""
 import base64
 from functools import lru_cache
+from threading import Lock
 
 import cv2
 import numpy as np
 
 from app import config
 from pipeline.threshold import MATCH_THRESHOLD
+
+
+_lock = Lock()  # the OpenCV models must not be used by two requests at once
 
 
 class FaceError(ValueError):
@@ -38,14 +42,15 @@ def embed(img: np.ndarray) -> np.ndarray:
     scale = 640 / max(img.shape[:2])
     if scale < 1:
         img = cv2.resize(img, None, fx=scale, fy=scale)
-    detector, recognizer = _models()
-    detector.setInputSize((img.shape[1], img.shape[0]))
-    faces = detector.detect(img)[1]
-    if faces is None:
-        raise FaceError("No face found. Face the camera in good light.")
-    if len(faces) > 1:
-        raise FaceError("More than one face in the picture. One person at a time.")
-    return recognizer.feature(recognizer.alignCrop(img, faces[0])).astype(np.float32).ravel()
+    with _lock:
+        detector, recognizer = _models()
+        detector.setInputSize((img.shape[1], img.shape[0]))
+        faces = detector.detect(img)[1]
+        if faces is None:
+            raise FaceError("No face found. Face the camera in good light.")
+        if len(faces) > 1:
+            raise FaceError("More than one face in the picture. One person at a time.")
+        return recognizer.feature(recognizer.alignCrop(img, faces[0])).astype(np.float32).ravel()
 
 
 def best_score(probe: np.ndarray, stored) -> float:

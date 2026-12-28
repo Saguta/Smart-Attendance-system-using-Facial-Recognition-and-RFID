@@ -7,32 +7,32 @@
 <meta name="description" content="An attendance system that checks an RFID card and a face before marking someone present.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<link href="https://fonts.googleapis.com/css2?family=Lexend+Tera:wght@500;700&family=Readex+Pro:wght@400;500;600&display=swap" rel="stylesheet">
 <style>
 :root {
   color-scheme: light dark;
-  --bg: light-dark(#ffffff, #101418);
+  --bg: light-dark(#fffcf2, #17131f);
   --ink: light-dark(#101418, #f3f5f6);
   --soft: light-dark(#4b555e, #b3bcc4);
   --line: light-dark(#d5dade, #343d45);
-  --yellow: #ffd84a;
+  --yellow: #17ff74;
   --on-yellow: #101418;
   --bad: light-dark(#b3261e, #ff9d94);
 }
 * { box-sizing: border-box; min-width: 0; }
 html { scroll-behavior: smooth; }
-body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 Manrope, "Segoe UI", system-ui, sans-serif; overflow-x: clip; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.6 "Readex Pro", "Segoe UI", system-ui, sans-serif; overflow-x: clip; }
 h1, h2, h3, p, ol, dl, dd { margin: 0; padding: 0; }
-h1, h2 { line-height: 1.08; letter-spacing: -.025em; text-wrap: balance; }
-h1 { font-size: clamp(36px, 5vw, 52px); }
-h2 { font-size: clamp(28px, 3.4vw, 38px); }
+h1, h2 { font-family: "Lexend Tera", "Readex Pro", sans-serif; font-weight: 500; line-height: 1.2; letter-spacing: -.04em; text-wrap: balance; }
+h1 { font-size: clamp(29px, 3.6vw, 44px); }
+h2 { font-size: clamp(23px, 2.6vw, 30px); }
 h3 { font-size: 19px; line-height: 1.3; }
 a { color: inherit; }
 :focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
 .band { padding-inline: max(5vw, 16px); }
 .wrap { max-width: 1240px; margin-inline: auto; }
 
-.top { background: var(--yellow); color: var(--on-yellow); }
+.top { background: linear-gradient(90deg, #4a1ab8, #5c1fe2); color: #fff; }
 header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; padding-block: 12px; }
 header a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
 header a:hover { text-decoration: underline; text-underline-offset: 4px; }
@@ -44,9 +44,9 @@ nav { display: flex; flex-wrap: wrap; gap: 0 22px; font-weight: 600; }
 fieldset { border: 0; margin: 28px 0 0; padding: 0; }
 legend { padding: 0; margin-bottom: 10px; font-weight: 700; }
 .choices { display: flex; flex-wrap: wrap; gap: 10px; }
-button { min-height: 48px; padding: 10px 18px; border: 2px solid #101418; border-radius: 8px; background: transparent; color: #101418; font-family: inherit; font-size: 16px; font-weight: 600; line-height: 1.3; cursor: pointer; }
-button:hover { background: #ffe88f; }
-button[aria-pressed=true] { background: #101418; color: #fff; }
+button { min-height: 48px; padding: 10px 18px; border: 2px solid #fff; border-radius: 999px; background: transparent; color: #fff; font-family: inherit; font-size: 16px; font-weight: 600; line-height: 1.3; cursor: pointer; }
+button:hover { border-color: #17ff74; }
+button[aria-pressed=true] { background: #17ff74; border-color: #17ff74; color: #1e1e1e; }
 .device { display: block; width: 100%; max-height: 580px; align-self: end; }
 #card { transition: transform .45s ease-out; }
 .away { transform: translate(60px, 50px); }
@@ -64,7 +64,7 @@ tr.new .no { color: #8c1810; }
 .yes { font-weight: 600; }
 
 /* Steps */
-.steps { background: #101418; color: #f3f5f6; padding-block: clamp(40px, 6vw, 80px); }
+.steps { background: #2e2e2e; color: #f3f5f6; padding-block: clamp(40px, 6vw, 80px); }
 ol { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 40px; margin-top: 36px; }
 li svg { width: 72px; height: 72px; display: block; margin-bottom: 18px; }
 li p { margin-top: 8px; color: #c3cbd2; max-width: 38ch; }
@@ -75,7 +75,7 @@ dl { margin-top: 28px; }
 dl div { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 6px 64px; padding-block: 20px; border-top: 1px solid var(--line); }
 dt { font-weight: 700; font-size: 19px; line-height: 1.35; }
 dd { color: var(--soft); max-width: 62ch; }
-footer { background: var(--yellow); color: var(--on-yellow); padding-block: 28px; }
+footer { background: #5c1fe2; color: #fff; padding-block: 28px; }
 footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 32px; }
 
 @media (max-width: 680px) {
@@ -88,6 +88,11 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
   html { scroll-behavior: auto; }
   #card { transition: none; }
 }
+.start { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr)); gap: 16px; margin-top: 24px; }
+.start a { display: grid; gap: 6px; padding: 24px; border: 1px solid var(--line); border-radius: 18px; text-decoration: none; transition: border-color .15s, transform .15s; }
+.start a:hover { border-color: #5c1fe2; transform: translateY(-3px); }
+.start strong { font-size: 20px; }
+.start span { color: var(--soft); }
 </style>
 </head>
 <body>
@@ -124,13 +129,13 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
           <linearGradient id="g-screen" x2="0" y2="1"><stop stop-color="#dbe6ec"/><stop offset="1" stop-color="#a9bcc7"/></linearGradient>
           <clipPath id="c-screen"><rect x="112" y="72" width="256" height="282" rx="14"/></clipPath>
         </defs>
-        <path d="M116 560V60q0-26 26-26h258q34 0 34 34v492z" fill="#e3b920"/>
+        <path d="M116 560V60q0-26 26-26h258q34 0 34 34v492z" fill="#38139a"/>
         <path d="M84 560V52q0-32 32-32h248q32 0 32 32v508z" fill="url(#g-body)"/>
         <path d="M87 560V52q0-29 29-29h248" fill="none" stroke="#6d7a85" stroke-width="3"/>
         <circle cx="240" cy="46" r="9" fill="#0b0e11"/><circle cx="237" cy="43" r="3" fill="#8fa3b0"/>
         <g clip-path="url(#c-screen)">
           <rect x="112" y="72" width="256" height="282" fill="url(#g-screen)"/>
-          <path d="M128 372q4-78 78-88h68q74 10 78 88z" fill="#2d5d7c"/>
+          <path d="M128 372q4-78 78-88h68q74 10 78 88z" fill="#5c1fe2"/>
           <path d="M240 284h34q74 10 78 88H240z" fill="#234a64"/>
           <path d="M212 240h56v44q-28 30-56 0z" fill="#8a5638"/>
           <path d="M182 176q0-66 58-66t58 66q0 86-58 92-58-6-58-92z" fill="#a96f4b"/>
@@ -148,7 +153,7 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
           <g transform="translate(6 14) rotate(-10 350 490)">
             <rect x="248" y="432" width="224" height="138" rx="13" fill="#101418" opacity=".35"/>
             <rect x="240" y="422" width="224" height="138" rx="13" fill="#fff"/>
-            <path d="M240 456v-21q0-13 13-13h198q13 0 13 13v21z" fill="#2d5d7c"/>
+            <path d="M240 456v-21q0-13 13-13h198q13 0 13 13v21z" fill="#5c1fe2"/>
             <text x="256" y="445" font-size="15" font-weight="700" fill="#fff">Attendance card</text>
             <rect x="256" y="472" width="54" height="66" rx="5" fill="#cbd8df"/>
             <circle cx="283" cy="495" r="11" fill="#5d7381"/><path d="M262 538q2-26 21-26t21 26z" fill="#5d7381"/>
@@ -183,17 +188,17 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
     <h2>Two checks, one register</h2>
     <ol>
       <li>
-        <svg viewBox="0 0 72 72" fill="none" stroke="#ffd84a" stroke-width="4" stroke-linecap="round" aria-hidden="true"><rect x="4" y="20" width="40" height="32" rx="5"/><path d="M4 31h40M52 28q7 8 0 16M60 21q13 15 0 30"/></svg>
+        <svg viewBox="0 0 72 72" fill="none" stroke="#17ff74" stroke-width="4" stroke-linecap="round" aria-hidden="true"><rect x="4" y="20" width="40" height="32" rx="5"/><path d="M4 31h40M52 28q7 8 0 16M60 21q13 15 0 30"/></svg>
         <h3>The card says who to expect</h3>
         <p>The reader picks up the RFID card’s ID and looks up the person it was issued to.</p>
       </li>
       <li>
-        <svg viewBox="0 0 72 72" fill="none" stroke="#ffd84a" stroke-width="4" stroke-linecap="round" aria-hidden="true"><path d="M6 20V6h14M52 6h14v14M66 52v14H52M20 66H6V52"/><path d="M22 32q0-15 14-15t14 15q0 20-14 23-14-3-14-23zM31 44q5 4 10 0"/></svg>
+        <svg viewBox="0 0 72 72" fill="none" stroke="#17ff74" stroke-width="4" stroke-linecap="round" aria-hidden="true"><path d="M6 20V6h14M52 6h14v14M66 52v14H52M20 66H6V52"/><path d="M22 32q0-15 14-15t14 15q0 20-14 23-14-3-14-23zM31 44q5 4 10 0"/></svg>
         <h3>The camera confirms it</h3>
         <p>The live face is compared with the one enrolled for that card holder.</p>
       </li>
       <li>
-        <svg viewBox="0 0 72 72" fill="none" stroke="#ffd84a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="10" y="6" width="52" height="60" rx="5"/><path d="M20 24l4 4 8-9M42 24h10M20 46l4 4 8-9M42 46h10"/></svg>
+        <svg viewBox="0 0 72 72" fill="none" stroke="#17ff74" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="10" y="6" width="52" height="60" rx="5"/><path d="M20 24l4 4 8-9M42 24h10M20 46l4 4 8-9M42 46h10"/></svg>
         <h3>The register updates</h3>
         <p>A match is recorded with the time. Anything else is refused and logged with its reason.</p>
       </li>
@@ -213,8 +218,18 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
   </div>
 </section>
 
+<section class="band why">
+  <div class="wrap">
+    <h2>Get started</h2>
+    <div class="start">
+      <a href="/signup/student"><strong>I’m a student</strong><span>Create your account, add your card and face, then join a class.</span></a>
+      <a href="/signup/teacher"><strong>I’m a teacher</strong><span>Add a class, start a session and see who attended.</span></a>
+    </div>
+  </div>
+</section>
+
 <footer class="band">
-  <div class="wrap"><strong>Smart Attendance</strong><span>Facial recognition and RFID</span></div>
+  <div class="wrap"><strong>Smart Attendance</strong><span>Student project on facial recognition and RFID. Not an official Cyprus International University service.</span></div>
 </footer>
 <p id="live" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></p>
 

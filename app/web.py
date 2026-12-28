@@ -1,5 +1,6 @@
 """Web app: sign-up, sign-in, classes, sessions, check-in kiosk and reports."""
 import functools
+import os
 import re
 import secrets
 import sqlite3
@@ -12,7 +13,7 @@ from datetime import datetime
 
 from deltalake import DeltaTable
 from flask import (Flask, abort, flash, g, jsonify, redirect, render_template, request,
-                   send_from_directory, session, url_for)
+                   session, url_for)
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from app import config, db, face
@@ -21,6 +22,8 @@ from pipeline.threshold import MATCH_THRESHOLD
 UID = re.compile(r"(?:[0-9A-F]{8}|[0-9A-F]{14}|[0-9A-F]{20})")
 pipeline_lock = threading.Lock()
 pending_tap = {}  # last card sent by the reader bridge, waiting for the kiosk
+in_view = {}  # (session, student) -> when the automatic camera last saw them
+AWAY_SECONDS = 60  # out of view this long before the camera records them again
 
 
 def clean_uid(value: str) -> str:
@@ -77,9 +80,23 @@ def refresh_lakehouse() -> str:
     """Spark runs in its own process so its memory is released when it finishes."""
     with pipeline_lock:
         db.export_reference()
+        # The pipeline must read the same data folder as the app.
         done = subprocess.run([sys.executable, "-m", "pipeline.run"], cwd=config.ROOT,
-                              capture_output=True, text=True, timeout=600)
+                              env={**os.environ, "SA_DATA": str(config.DATA_DIR)}, capture_output=True, text=True, timeout=600)
     return "" if done.returncode == 0 else (done.stderr.strip().splitlines() or ["unknown error"])[-1]
+
+
+def face_templates(photos):
+    """One template per usable photo. A turned head can hide the face, so a scan may lose one or two."""
+    good, problem = [], None
+    for p in photos:
+        try:
+            good.append(face.embed(face.decode(p)))
+        except face.FaceError as e:
+            problem = e
+    if problem and len(good) < 3:
+        raise problem
+    return good
 
 
 def create_app() -> Flask:
@@ -111,13 +128,20 @@ def create_app() -> Flask:
 
     @app.get("/")
     def home():
-        return send_from_directory(config.ROOT, "index.html")
+        page = (config.ROOT / "index.html").read_text(encoding="utf-8")
+        if g.user:  # swap the sign-in links for a way back to your own pages
+            page = page.replace('<a href="/login">Sign in</a>', '<a href="/dashboard">My dashboard</a>')
+            page = page.replace('<a href="/signup/student">Sign up</a>', "")
+        return page
 
     # ---------- accounts ----------
     @app.route("/signup/<role>", methods=["GET", "POST"])
     def signup(role):
         if role not in ("admin", "teacher", "student"):
             abort(404)
+        if g.user:
+            flash("You are already signed in. Sign out first to create another account.")
+            return redirect(url_for("dashboard"))
         # Only the first administrator can sign up; this is the one-time setup of a new install.
         if role == "admin" and one("SELECT 1 FROM users WHERE role='admin'"):
             abort(403)
@@ -156,7 +180,7 @@ def create_app() -> Flask:
             photos = [p for p in form.getlist("photo") if p]
             if not 1 <= len(photos) <= 5:
                 raise ValueError("Take between 1 and 5 face photos.")
-            embeddings = [face.embed(face.decode(p)) for p in photos]
+            embeddings = face_templates(photos)
         try:
             with con():
                 user_id = con().execute(
@@ -171,6 +195,8 @@ def create_app() -> Flask:
 
     @app.route("/login", methods=["GET", "POST"])
     def login():
+        if g.user:
+            return redirect(url_for("dashboard"))
         if request.method == "POST":
             user = one("SELECT * FROM users WHERE active=1 AND email=?", request.form.get("email", "").strip().lower())
             if user and check_password_hash(user["password_hash"], request.form.get("password", "")):
@@ -185,19 +211,49 @@ def create_app() -> Flask:
         session.clear()
         return redirect(url_for("login"))
 
+    @app.route("/profile", methods=["GET", "POST"])
+    def profile():
+        if not g.user:
+            return redirect(url_for("login"))
+        if request.method == "POST":
+            form = request.form
+            name = form.get("full_name", "").strip()
+            email = form.get("email", "").strip().lower()
+            new = form.get("new_password", "")
+            # Changing how you sign in needs your current password.
+            sensitive = new or email != g.user["email"]
+            if not name or not re.fullmatch(r"[^@\s]+@[^@\s]+\.[^@\s]+", email):
+                flash("Enter your name and a valid email address.")
+            elif new and len(new) < 8:
+                flash("Use a password of at least 8 characters.")
+            elif sensitive and not check_password_hash(g.user["password_hash"], form.get("password", "")):
+                flash("Enter your current password to change your email or password.")
+            else:
+                try:
+                    with con():
+                        con().execute("UPDATE users SET full_name=?, email=?, department=?, password_hash=? WHERE id=?",
+                                      (name, email, form.get("department", "").strip(),
+                                       generate_password_hash(new) if new else g.user["password_hash"], g.user["id"]))
+                    db.export_reference()
+                    flash("Profile saved.")
+                    return redirect(url_for("profile"))
+                except sqlite3.IntegrityError:
+                    flash("That email is already used by another account.")
+        return render_template("profile.html")
+
     @app.post("/delete-face")
     @need("student")
     def delete_face():
         with con():
             con().execute("DELETE FROM faces WHERE student_id=?", (g.user["id"],))
         flash("Your face data was deleted. You can't check in by face until it is added again.")
-        return redirect(url_for("dashboard"))
+        return redirect(url_for("dashboard", view="face"))
 
     @app.post("/add-face")
     @need("student")
     def add_face():
         try:
-            embeddings = [face.embed(face.decode(p)) for p in request.form.getlist("photo")[:5] if p]
+            embeddings = face_templates([p for p in request.form.getlist("photo")[:5] if p])
             if not embeddings or not request.form.get("consent"):
                 raise ValueError("Take a photo and tick the consent box.")
             with con():
@@ -207,11 +263,12 @@ def create_app() -> Flask:
             flash("Face photos saved.")
         except ValueError as e:
             flash(str(e))
-        return redirect(url_for("dashboard"))
+        return redirect(url_for("dashboard", view="face"))
 
     # ---------- dashboards ----------
     @app.get("/dashboard")
-    def dashboard():
+    @app.get("/dashboard/<any(classes, face):view>")
+    def dashboard(view="attendance"):
         if not g.user:
             return redirect(url_for("login"))
         me = g.user["id"]
@@ -229,7 +286,7 @@ def create_app() -> Flask:
             FROM classes c JOIN users u ON u.id=c.teacher_id ORDER BY code""", me)
         summary = [r for r in gold("student_summary") if r["student_id"] == me]
         faces = one("SELECT COUNT(*) FROM faces WHERE student_id=?", me)[0]
-        return render_template("student.html", classes=classes, summary=summary, faces=faces)
+        return render_template("student.html", classes=classes, summary=summary, faces=faces, view=view)
 
     @app.post("/admin/users/<int:user_id>")
     @need("admin")
@@ -291,7 +348,7 @@ def create_app() -> Flask:
             abort(404)
         with con():
             con().execute("INSERT OR IGNORE INTO enrollments VALUES(?,?)", (class_id, g.user["id"]))
-        return redirect(url_for("dashboard"))
+        return redirect(url_for("dashboard", view="classes"))
 
     def own_class(class_id):
         return one("SELECT * FROM classes WHERE id=? AND teacher_id=?", class_id, g.user["id"]) or abort(404)
@@ -347,7 +404,7 @@ def create_app() -> Flask:
             simulate = None
         score, why, student = None, "", None
         try:
-            if mode == "face" and not simulate:
+            if mode == "face" and not (simulate and uid):
                 # No card: find the closest enrolled face in this class.
                 probe = face.embed(face.decode(str(body.get("photo", ""))))
                 faces = {}
@@ -370,16 +427,24 @@ def create_app() -> Flask:
                     why = "Not in this class."
                 elif mode != "rfid":
                     stored = [r[0] for r in many("SELECT embedding FROM faces WHERE student_id=?", student["id"])]
-                    if simulate:
-                        score = 0.8 if simulate == "match" else 0.1
-                    elif not stored:
-                        why = "No face photos on file for this student."
-                    else:
+                    # Anyone with face photos is always really checked. The demo
+                    # pretence is only for the sample students, who have none.
+                    if stored:
                         score = face.best_score(face.embed(face.decode(str(body.get("photo", "")))), stored)
+                    elif simulate:
+                        score = 0.8 if simulate == "match" else 0.1
+                    else:
+                        why = "No face photos on file for this student."
                     if score is not None and score < MATCH_THRESHOLD:
                         why = "Face doesn't match card."
         except face.FaceError as e:
             return jsonify(ok=False, title="Try again", why=str(e))  # nothing to record
+
+        if body.get("auto") and student and not why:
+            key = (str(config.DATA_DIR), session_id, student["id"])
+            seen, in_view[key] = in_view.get(key), time.monotonic()
+            if seen and time.monotonic() - seen < AWAY_SECONDS:  # still standing there
+                return jsonify(ok=True, title="Already checked in", why="", name=student["full_name"], quiet=True)
 
         at = now()
         db.record_scan({"event_id": uuid.uuid4().hex, "scanned_at": at, "card_uid": uid,
