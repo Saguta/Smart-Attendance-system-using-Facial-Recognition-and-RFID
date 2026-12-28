@@ -1,0 +1,281 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Smart Attendance</title>
+<meta name="description" content="An attendance system that checks an RFID card and a face before marking someone present.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#ffffff, #101418);
+  --ink: light-dark(#101418, #f3f5f6);
+  --soft: light-dark(#4b555e, #b3bcc4);
+  --line: light-dark(#d5dade, #343d45);
+  --yellow: #ffd84a;
+  --on-yellow: #101418;
+  --bad: light-dark(#b3261e, #ff9d94);
+}
+* { box-sizing: border-box; min-width: 0; }
+html { scroll-behavior: smooth; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 16px/1.55 Manrope, "Segoe UI", system-ui, sans-serif; overflow-x: clip; }
+h1, h2, h3, p, ol, dl, dd { margin: 0; padding: 0; }
+h1, h2 { line-height: 1.08; letter-spacing: -.025em; text-wrap: balance; }
+h1 { font-size: clamp(36px, 5vw, 52px); }
+h2 { font-size: clamp(28px, 3.4vw, 38px); }
+h3 { font-size: 19px; line-height: 1.3; }
+a { color: inherit; }
+:focus-visible { outline: 3px solid currentColor; outline-offset: 3px; }
+.band { padding-inline: max(5vw, 16px); }
+.wrap { max-width: 1240px; margin-inline: auto; }
+
+/* Header and hero */
+.top { background: var(--yellow); color: var(--on-yellow); }
+header { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 24px; padding-block: 12px; }
+header a { display: inline-flex; align-items: center; min-height: 44px; text-decoration: none; }
+header a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.brand { font-weight: 700; font-size: 18px; }
+nav { display: flex; flex-wrap: wrap; gap: 0 22px; font-weight: 600; }
+.hero { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 24px 48px; align-items: center; }
+.intro { padding-block: 32px 48px; }
+.intro > p { margin-top: 18px; max-width: 46ch; font-size: 18px; }
+fieldset { border: 0; margin: 28px 0 0; padding: 0; }
+legend { padding: 0; margin-bottom: 10px; font-weight: 700; }
+.choices { display: flex; flex-wrap: wrap; gap: 10px; }
+button { min-height: 48px; padding: 10px 18px; border: 2px solid #101418; border-radius: 8px; background: transparent; color: #101418; font-family: inherit; font-size: 16px; font-weight: 600; line-height: 1.3; cursor: pointer; }
+button:hover { background: #ffe88f; }
+button[aria-pressed=true] { background: #101418; color: #fff; }
+.device { display: block; width: 100%; max-height: 580px; align-self: end; }
+#card { transition: transform .45s ease-out; }
+.away { transform: translate(60px, 50px); }
+
+/* Register */
+.register { padding-block: clamp(40px, 6vw, 80px); display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 32px 64px; align-items: start; }
+.register p { margin-top: 14px; color: var(--soft); max-width: 48ch; }
+table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+caption { text-align: left; font-weight: 700; padding-bottom: 12px; }
+th, td { text-align: left; padding: 13px 10px 13px 0; border-bottom: 1px solid var(--line); vertical-align: top; }
+th { font-size: 14px; color: var(--soft); font-weight: 600; }
+tr.new td { background: var(--yellow); color: var(--on-yellow); }
+th:first-child, td:first-child { padding-left: 10px; }
+.no { color: var(--bad); font-weight: 600; }
+tr.new .no { color: #8c1810; }
+.yes { font-weight: 600; }
+
+/* Steps */
+.steps { background: #101418; color: #f3f5f6; padding-block: clamp(40px, 6vw, 80px); }
+ol { list-style: none; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 32px 40px; margin-top: 36px; }
+li svg { width: 72px; height: 72px; display: block; margin-bottom: 18px; }
+li p { margin-top: 8px; color: #c3cbd2; max-width: 38ch; }
+
+/* Reasons */
+.why { padding-block: clamp(40px, 6vw, 80px); }
+dl { margin-top: 28px; }
+dl div { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 8fr); gap: 6px 64px; padding-block: 20px; border-top: 1px solid var(--line); }
+dt { font-weight: 700; font-size: 19px; line-height: 1.35; }
+dd { color: var(--soft); max-width: 62ch; }
+footer { background: var(--yellow); color: var(--on-yellow); padding-block: 28px; }
+footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px 32px; }
+
+@media (max-width: 680px) {
+  .hero, .register, ol, dl div { grid-template-columns: minmax(0, 1fr); }
+  .intro { padding-block: 16px 8px; }
+  .device { max-height: 440px; }
+  table { font-size: 14px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  #card { transition: none; }
+}
+</style>
+</head>
+<body>
+
+<div class="top band">
+  <div class="wrap">
+    <header>
+      <a class="brand" href="#top" id="top">Smart Attendance</a>
+      <nav aria-label="Main">
+        <a href="#register">Register</a>
+        <a href="#how">How it works</a>
+        <a href="#why">Why both checks</a>
+      </nav>
+    </header>
+    <main class="hero">
+      <div class="intro">
+        <h1>Attendance that checks the card and the face</h1>
+        <p>Tap an RFID card, look at the camera, and you’re on the register. If the two don’t belong to the same person, nobody is marked present.</p>
+        <fieldset>
+          <legend>Try a check-in</legend>
+          <div class="choices" id="choices">
+            <button type="button" data-case="ok" aria-pressed="true">Right card, right face</button>
+            <button type="button" data-case="face" aria-pressed="false">Borrowed card</button>
+            <button type="button" data-case="card" aria-pressed="false">Unknown card</button>
+          </div>
+        </fieldset>
+      </div>
+
+      <svg class="device" viewBox="0 0 520 560" role="img" aria-label="Wall-mounted attendance reader with a camera screen and an RFID card held to it">
+        <defs>
+          <linearGradient id="g-body" x1="0" x2="1"><stop stop-color="#39434c"/><stop offset="1" stop-color="#1b2127"/></linearGradient>
+          <linearGradient id="g-screen" x2="0" y2="1"><stop stop-color="#dbe6ec"/><stop offset="1" stop-color="#a9bcc7"/></linearGradient>
+          <clipPath id="c-screen"><rect x="112" y="72" width="256" height="282" rx="14"/></clipPath>
+        </defs>
+        <path d="M116 560V60q0-26 26-26h258q34 0 34 34v492z" fill="#e3b920"/>
+        <path d="M84 560V52q0-32 32-32h248q32 0 32 32v508z" fill="url(#g-body)"/>
+        <path d="M87 560V52q0-29 29-29h248" fill="none" stroke="#6d7a85" stroke-width="3"/>
+        <circle cx="240" cy="46" r="9" fill="#0b0e11"/><circle cx="237" cy="43" r="3" fill="#8fa3b0"/>
+        <g clip-path="url(#c-screen)">
+          <rect x="112" y="72" width="256" height="282" fill="url(#g-screen)"/>
+          <path d="M128 372q4-78 78-88h68q74 10 78 88z" fill="#2d5d7c"/>
+          <path d="M240 284h34q74 10 78 88H240z" fill="#234a64"/>
+          <path d="M212 240h56v44q-28 30-56 0z" fill="#8a5638"/>
+          <path d="M182 176q0-66 58-66t58 66q0 86-58 92-58-6-58-92z" fill="#a96f4b"/>
+          <path d="M240 110q58 0 58 66 0 86-58 92 26-30 26-86t-26-72z" fill="#94603f"/>
+          <path d="M178 184q-10-92 62-92t62 92q-10-42-32-50-34 12-64-2-22 14-28 52z" fill="#1d1715"/>
+          <g fill="none" stroke="#1d1715" stroke-width="4" stroke-linecap="round"><path d="M206 172q9-6 19 0M255 172q10-6 19 0M224 232q16 11 32 0"/><path d="M240 190l-5 22h9" stroke-width="3"/></g>
+          <circle cx="216" cy="186" r="4.5" fill="#1d1715"/><circle cx="264" cy="186" r="4.5" fill="#1d1715"/>
+        </g>
+        <path id="frame" d="M158 122V96h26M296 96h26v26M322 262v26h-26M184 288h-26v-26" fill="none" stroke="#fff" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+        <rect id="bar" x="112" y="368" width="256" height="66" rx="12" fill="#fff"/>
+        <text id="line1" x="130" y="397" font-size="20" font-weight="700" fill="#101418">Marked present</text>
+        <text id="line2" x="130" y="420" font-size="15" fill="#101418">Card and face match</text>
+        <g fill="none" stroke="#8fa0ac" stroke-width="5" stroke-linecap="round"><path d="M150 484q14 18 0 36M168 472q24 30 0 60M186 460q34 42 0 84"/></g>
+        <g id="card">
+          <g transform="translate(6 14) rotate(-10 350 490)">
+            <rect x="248" y="432" width="224" height="138" rx="13" fill="#101418" opacity=".35"/>
+            <rect x="240" y="422" width="224" height="138" rx="13" fill="#fff"/>
+            <path d="M240 456v-21q0-13 13-13h198q13 0 13 13v21z" fill="#2d5d7c"/>
+            <text x="256" y="445" font-size="15" font-weight="700" fill="#fff">Attendance card</text>
+            <rect x="256" y="472" width="54" height="66" rx="5" fill="#cbd8df"/>
+            <circle cx="283" cy="495" r="11" fill="#5d7381"/><path d="M262 538q2-26 21-26t21 26z" fill="#5d7381"/>
+            <text id="cname" x="324" y="492" font-size="16" font-weight="700" fill="#101418">Tariro M.</text>
+            <text id="cid" x="324" y="514" font-size="14" fill="#4b555e">Card 0417</text>
+          </g>
+        </g>
+      </svg>
+    </main>
+  </div>
+</div>
+
+<section class="band" id="register">
+  <div class="wrap register">
+    <div>
+      <h2>Every attempt lands on the register</h2>
+      <p>Accepted check-ins are marked present. Refused ones stay visible with the reason, so whoever runs the session can follow up.</p>
+      <p>Use the check-in buttons above to add a row. Names and times here are samples.</p>
+    </div>
+    <div>
+      <table>
+        <caption>Today’s session</caption>
+        <thead><tr><th scope="col">Time</th><th scope="col">Card holder</th><th scope="col">Result</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<section class="steps band" id="how">
+  <div class="wrap">
+    <h2>Two checks, one register</h2>
+    <ol>
+      <li>
+        <svg viewBox="0 0 72 72" fill="none" stroke="#ffd84a" stroke-width="4" stroke-linecap="round" aria-hidden="true"><rect x="4" y="20" width="40" height="32" rx="5"/><path d="M4 31h40M52 28q7 8 0 16M60 21q13 15 0 30"/></svg>
+        <h3>The card says who to expect</h3>
+        <p>The reader picks up the RFID card’s ID and looks up the person it was issued to.</p>
+      </li>
+      <li>
+        <svg viewBox="0 0 72 72" fill="none" stroke="#ffd84a" stroke-width="4" stroke-linecap="round" aria-hidden="true"><path d="M6 20V6h14M52 6h14v14M66 52v14H52M20 66H6V52"/><path d="M22 32q0-15 14-15t14 15q0 20-14 23-14-3-14-23zM31 44q5 4 10 0"/></svg>
+        <h3>The camera confirms it</h3>
+        <p>The live face is compared with the one enrolled for that card holder.</p>
+      </li>
+      <li>
+        <svg viewBox="0 0 72 72" fill="none" stroke="#ffd84a" stroke-width="4" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="10" y="6" width="52" height="60" rx="5"/><path d="M20 24l4 4 8-9M42 24h10M20 46l4 4 8-9M42 46h10"/></svg>
+        <h3>The register updates</h3>
+        <p>A match is recorded with the time. Anything else is refused and logged with its reason.</p>
+      </li>
+    </ol>
+  </div>
+</section>
+
+<section class="band why" id="why">
+  <div class="wrap">
+    <h2>What each check catches</h2>
+    <dl>
+      <div><dt>A friend taps your card</dt><dd>The card is valid, but the face in front of the camera isn’t yours. The check-in is refused.</dd></div>
+      <div><dt>A card is lost or found</dt><dd>Whoever picks it up can’t use it to check in, because the card alone isn’t enough.</dd></div>
+      <div><dt>Two people look alike</dt><dd>The camera only has to confirm one expected person, instead of searching everyone enrolled.</dd></div>
+      <div><dt>The roll call takes too long</dt><dd>People check themselves in at the door, so the session can start without calling out names.</dd></div>
+    </dl>
+  </div>
+</section>
+
+<footer class="band">
+  <div class="wrap"><strong>Smart Attendance</strong><span>Facial recognition and RFID</span></div>
+</footer>
+<p id="live" role="status" style="position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></p>
+
+<script>
+{
+  // Demo only: replace `cases` and `log` with data from the real reader and backend.
+  const cases = {
+    ok:   { good: true,  title: 'Marked present', why: 'Card and face match',      name: 'Tariro M.', card: 'Card 0417' },
+    face: { good: false, title: 'Not marked',     why: 'Face doesn’t match card',  name: 'Daniel K.', card: 'Card 0392' },
+    card: { good: false, title: 'Not marked',     why: 'Card isn’t registered',    name: 'Unknown',   card: 'Card 9981' }
+  };
+  const log = [
+    { time: '08:56', name: 'Amina S.', good: true,  why: '' },
+    { time: '08:54', name: 'Joel P.',  good: true,  why: '' },
+    { time: '08:53', name: 'Lindiwe N.', good: true, why: '' }
+  ];
+  const $ = id => document.getElementById(id);
+  const card = $('card');
+  const buttons = [...document.querySelectorAll('#choices button')];
+
+  function drawRows(highlight) {
+    $('rows').replaceChildren(...log.slice(0, 6).map((r, i) => {
+      const tr = document.createElement('tr');
+      if (highlight && i === 0) tr.className = 'new';
+      const result = r.good ? 'Present' : 'Refused: ' + r.why.toLowerCase();
+      [r.time, r.name, result].forEach((text, col) => {
+        const td = document.createElement('td');
+        td.textContent = text;
+        if (col === 2) td.className = r.good ? 'yes' : 'no';
+        tr.append(td);
+      });
+      return tr;
+    }));
+  }
+
+  function show(key) {
+    const c = cases[key];
+    $('line1').textContent = c.title;
+    $('line2').textContent = c.why;
+    $('cname').textContent = c.name;
+    $('cid').textContent = c.card;
+    $('bar').setAttribute('fill', c.good ? '#ffffff' : '#ffb4ac');
+    $('frame').setAttribute('stroke', c.good ? '#ffffff' : '#d93a2f');
+    buttons.forEach(b => b.setAttribute('aria-pressed', b.dataset.case === key));
+  }
+
+  buttons.forEach(b => b.addEventListener('click', () => {
+    const c = cases[b.dataset.case];
+    const time = new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' });
+    show(b.dataset.case);
+    log.unshift({ time, name: c.name, good: c.good, why: c.why });
+    drawRows(true);
+    $('live').textContent = `${c.name}: ${c.title}. ${c.why}.`;
+    card.classList.add('away');
+    setTimeout(() => card.classList.remove('away'), 180);
+  }));
+
+  log.unshift({ time: '08:58', name: cases.ok.name, good: true, why: '' });
+  show('ok');
+  drawRows(true);
+}
+</script>
+</body>
+</html>
