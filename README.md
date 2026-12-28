@@ -88,8 +88,9 @@ See `fabric/medallion_notebook.py`. It uses the same `pipeline/transforms.py` as
 
 ## Limits
 
-- **A printed photo or a phone screen can fool the face check.** There is no liveness detection,
-  so a teacher should be able to see the check-in station.
+- **Liveness:** after recognising a face, check-in asks for a random left or right head turn, which
+  stops a still photo. A video, a deepfake or two swapped photos may still get through, so a teacher
+  should be able to see the check-in station. Card-only sessions have no face or liveness check.
 - Face templates are biometric personal data. Get consent, and follow your country's data
   protection law and your school's rules before using real students.
 - The app listens on this computer only. Add HTTPS and stronger sign-in controls before putting

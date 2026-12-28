@@ -5,7 +5,7 @@ import cv2
 import numpy as np
 import pytest
 
-from app import config, db, face
+from app import config, db, face, web
 from app.web import create_app
 from bridge.serial_bridge import parse_line
 
@@ -37,9 +37,29 @@ def teacher(app):
     return c
 
 
+def fake_face(img):
+    """"me", "me-left" and "me-right" are one person facing, turned left and turned right."""
+    turn = {"me-left": 0.3, "me-right": -0.3}.get(img, 0.0)
+    return np.array([1.0, 0.0] if img.startswith("me") else [0.0, 1.0], np.float32), turn
+
+
+def checker(client, session_id, token, turns=True):
+    """Check in like the kiosk does, answering the head-turn request."""
+    def post_json(body):
+        return client.post(f"/kiosk/{session_id}/check", json=body, headers={"X-CSRF": token}).get_json()
+
+    def check(**body):
+        r = post_json(body)
+        if r.get("challenge") and turns:
+            r = post_json({"challenge": r["challenge"], "photo": "me-" + r["direction"]})
+        return r
+    return check
+
+
 def student(app, monkeypatch, uid="AABBCCDD"):
     monkeypatch.setattr(face, "decode", lambda url: url)
-    monkeypatch.setattr(face, "embed", lambda img: np.array([1.0, 0.0] if img == "me" else [0.0, 1.0], np.float32))
+    monkeypatch.setattr(face, "embed", lambda img: fake_face(img)[0])
+    monkeypatch.setattr(face, "analyse", fake_face)
     c = app.test_client()
     post(c, "/signup/student", full_name="S One", email="s@example.com", password="password1",
          student_number="s1", card_uid=uid, consent="on", photo="me")
@@ -75,8 +95,7 @@ def test_full_check_in_flow(app, monkeypatch):
     post(t, "/classes/1/start")
     token = csrf(t)
 
-    def check(**body):
-        return t.post("/kiosk/1/check", json=body, headers={"X-CSRF": token}).get_json()
+    check = checker(t, 1, token)
 
     assert check(card_uid="aa:bb:cc:dd", photo="me")["ok"]
     assert check(card_uid="AABBCCDD", photo="friend")["why"] == "Face doesn't match card."
@@ -121,7 +140,7 @@ def test_session_modes_departure_and_admin(app, monkeypatch):
     assert check(1, card_uid="AABBCCDD")["title"] == "Departure recorded"
     post(t, "/kiosk/1/end")
     post(t, "/classes/1/start", mode="face")
-    assert check(2, photo="me")["name"] == "S One"
+    assert checker(t, 2, token)(photo="me")["name"] == "S One"
     assert check(2, photo="friend")["why"] == "Face not recognised in this class."
 
     admin = app.test_client()
@@ -169,8 +188,7 @@ def test_automatic_camera_and_demo_pretence(app, monkeypatch):
     post(t, "/classes/1/start", mode="face")
     token = csrf(t)
 
-    def check(**body):
-        return t.post("/kiosk/1/check", json=body, headers={"X-CSRF": token}).get_json()
+    check = checker(t, 1, token)
 
     first = check(auto=True, photo="me")
     again = check(auto=True, photo="me")
@@ -195,3 +213,29 @@ def test_face_scan_tolerates_a_missed_angle(app, monkeypatch):
     post(app.test_client(), "/signup/student", email="b@example.com", student_number="b1",
          photo=["me", "me", "me", "hidden", "hidden"], **details)
     assert db.connect().execute("SELECT COUNT(*) FROM faces").fetchone()[0] == 3
+
+
+def test_a_still_photo_fails_the_head_turn(app, monkeypatch):
+    t, s = teacher(app), student(app, monkeypatch)
+    post(t, "/classes", code="CS1", name="Class", late_after_min="10")
+    post(s, "/classes/1/join")
+    post(t, "/classes/1/start")
+    token = csrf(t)
+    check = checker(t, 1, token, turns=False)
+    asked = check(card_uid="AABBCCDD", photo="me")
+    assert asked["direction"] in ("left", "right") and not asked["ok"]
+    wrong = "me-right" if asked["direction"] == "left" else "me-left"
+    for photo in ("me", wrong, "friend"):  # not turned, wrong way, someone else
+        assert check(challenge=asked["challenge"], photo=photo) == {"pending": True}, photo
+    web.challenges[asked["challenge"]]["until"] = 0  # time is up
+    assert check(challenge=asked["challenge"], photo="me")["why"] == "Head turn not seen."
+    post(t, "/kiosk/1/end")
+    post(t, "/reports/refresh")
+    assert "liveness failed" in t.get("/reports").get_data(as_text=True)
+
+
+def test_head_turn_direction():
+    eyes = [100, 100, 200, 100]  # right eye, left eye (as they appear in the picture)
+    assert face.head_turn([0, 0, 0, 0, *eyes, 150, 150]) == 0
+    assert face.head_turn([0, 0, 0, 0, *eyes, 180, 150]) > 0.18  # nose towards their left
+    assert face.head_turn([0, 0, 0, 0, *eyes, 120, 150]) < -0.18

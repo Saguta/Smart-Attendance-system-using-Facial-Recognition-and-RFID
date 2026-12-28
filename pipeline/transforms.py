@@ -13,7 +13,7 @@ except ImportError:  # Fabric: the files sit side by side
     from threshold import MATCH_THRESHOLD
 
 SCHEMAS = {
-    "scans": ["event_id", "scanned_at", "card_uid", "session_id", "device_id", "face_score", "student_id"],
+    "scans": ["event_id", "scanned_at", "card_uid", "session_id", "device_id", "face_score", "student_id", "liveness"],
     "students": ["student_id", "full_name", "student_number", "card_uid"],
     "classes": ["class_id", "code", "name", "late_after_min"],
     "enrollments": ["class_id", "student_id"],
@@ -47,7 +47,7 @@ def silver(bronze: dict) -> dict:
         "event_id", ts("scanned_at").alias("scanned_at"), uid.alias("card_uid"),
         num("session_id", "long").alias("session_id"), "device_id",
         num("face_score", "double").alias("face_score"),
-        num("student_id", "long").alias("known_id"))
+        num("student_id", "long").alias("known_id"), "liveness")
     # Known session ids are needed to separate usable rows from broken ones.
     scans = scans.join(sessions.select("session_id", "class_id", "started_at", "mode"), "session_id", "left")
 
@@ -70,7 +70,8 @@ def silver(bronze: dict) -> dict:
     refusal = (F.when(F.col("student_id").isNull(), "unknown card")
                .when(F.col("enrolled").isNull(), "not in this class")
                .when((F.col("mode") != "rfid")
-                     & (F.col("face_score").isNull() | (F.col("face_score") < MATCH_THRESHOLD)), "face mismatch"))
+                     & (F.col("face_score").isNull() | (F.col("face_score") < MATCH_THRESHOLD)), "face mismatch")
+               .when(F.col("liveness") == "failed", "liveness failed"))
     good = good.withColumn("refusal", refusal)
 
     # The first accepted scan is the arrival. Later ones are a departure or an accidental duplicate.

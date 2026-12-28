@@ -18,8 +18,7 @@
         {% for r in roster %}<option value="{{ r.card_uid }}">{{ r.full_name }} ({{ r.card_uid }})</option>{% endfor %}</select></label>
       <button class="big" id="go">Check in</button>
       <details><summary class="hint">More options</summary><div class="stack">
-        <label>Use a picture instead of the camera<input type="file" id="file" accept="image/*"></label>
-        {% if demo %}<label>Demo: face result<select id="simulate"><option value="">Use the camera or picture</option><option value="match" selected>Pretend it matches</option><option value="mismatch">Pretend it does not match</option></select></label>{% endif %}
+        {% if demo %}<label>Demo: face result<select id="simulate"><option value="">Use the camera</option><option value="match" selected>Pretend it matches</option><option value="mismatch">Pretend it does not match</option></select></label>{% endif %}
       </div></details>
     </form>
     <section class="card"><div class="row between"><h3>Checked in</h3><span class="pill"><span id="count">0</span> of {{ roster|length }}</span></div>
@@ -50,14 +49,24 @@ function log(name, title) {
   $('recent').prepend(li);
 }
 const pause = ms => new Promise(r => setTimeout(r, ms));
-async function send(auto) {
-  const file = auto ? null : $('file').files[0];
+async function post(body) {
   const res = await fetch({{ url_for('check', session_id=s.id)|tojson }}, {
     method: 'POST', headers: { 'Content-Type': 'application/json', 'X-CSRF': {{ csrf|tojson }} },
-    body: JSON.stringify({ auto, card_uid: auto ? '' : $('card').value, simulate: auto ? '' : $('simulate')?.value,
-      photo: file ? await readFile(file) : snapshot() }) });
+    body: JSON.stringify(body) });
   if (!res.ok) throw new Error();
   return res.json();
+}
+const send = auto => post({ auto, card_uid: auto ? '' : $('card').value, simulate: auto ? '' : $('simulate')?.value, photo: snapshot() });
+// The head-turn check: keep sending camera frames until the server has decided.
+async function prove(r) {
+  if (!r.challenge) return r;
+  say('', (r.direction === 'left' ? '\u2190 ' : '\u2192 ') + r.title, r.name + ', turn slowly and hold.');
+  let answer = { pending: true };
+  for (let i = 0; answer.pending && i < 40; i++) {
+    await pause(400);
+    answer = await post({ challenge: r.challenge, photo: snapshot() });
+  }
+  return answer.pending ? { ok: false, title: 'Try again', why: 'No answer from the camera.' } : answer;
 }
 function show(r) {
   if (r.quiet) return;
@@ -72,11 +81,13 @@ async function checkIn(auto = false) {
     if (!auto) say('', 'Checking', 'Look at the camera.');
     let r = await send(auto);
     // After a tap, give the student a few seconds to get in front of the camera.
-    for (let tries = 0; !auto && r.title === 'Try again' && tries < 4 && !$('file').files[0]; tries++) {
+    for (let tries = 0; !auto && r.title === 'Try again' && tries < 4; tries++) {
       say('', 'Look at the camera', r.why); await pause(1200); r = await send(false);
     }
-    if (!auto || r.title !== 'Try again') show(r);
-    if (!auto) { $('card').value = ''; $('pick').value = ''; $('file').value = ''; }
+    const asked = !!r.challenge;
+    r = await prove(r);
+    if (!auto || asked || r.title !== 'Try again') show(r);
+    if (!auto) { $('card').value = ''; $('pick').value = ''; }
   } catch { say('no', 'No connection', 'Could not reach the server. Reload the page.'); }
   busy = false; $('go').disabled = false;
 }

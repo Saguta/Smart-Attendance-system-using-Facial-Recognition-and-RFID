@@ -39,6 +39,19 @@ def decode(data_url: str) -> np.ndarray:
 
 
 def embed(img: np.ndarray) -> np.ndarray:
+    return analyse(img)[0]
+
+
+def head_turn(face_row) -> float:
+    """How far the nose sits to one side of the eyes, as a share of the eye distance.
+    About 0 facing the camera, positive when the person turns to their own left."""
+    right_eye, left_eye, nose = np.array(face_row[4:10], np.float32).reshape(3, 2)
+    eyes = left_eye - right_eye
+    return float(np.dot(nose - (left_eye + right_eye) / 2, eyes) / np.dot(eyes, eyes))
+
+
+def analyse(img: np.ndarray):
+    """(face template, head turn) for the one face in the picture."""
     scale = 640 / max(img.shape[:2])
     if scale < 1:
         img = cv2.resize(img, None, fx=scale, fy=scale)
@@ -50,7 +63,8 @@ def embed(img: np.ndarray) -> np.ndarray:
             raise FaceError("No face found. Face the camera in good light.")
         if len(faces) > 1:
             raise FaceError("More than one face in the picture. One person at a time.")
-        return recognizer.feature(recognizer.alignCrop(img, faces[0])).astype(np.float32).ravel()
+        template = recognizer.feature(recognizer.alignCrop(img, faces[0])).astype(np.float32).ravel()
+        return template, head_turn(faces[0])
 
 
 def best_score(probe: np.ndarray, stored) -> float:

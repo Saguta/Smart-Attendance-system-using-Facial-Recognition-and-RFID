@@ -24,6 +24,10 @@ pipeline_lock = threading.Lock()
 pending_tap = {}  # last card sent by the reader bridge, waiting for the kiosk
 in_view = {}  # (session, student) -> when the automatic camera last saw them
 AWAY_SECONDS = 60  # out of view this long before the camera records them again
+challenges = {}  # head-turn checks waiting for an answer, by id
+TURN_SECONDS = 8
+FACING = 0.15  # head_turn below this counts as looking at the camera
+TURNED = 0.18  # how much it must change in the requested direction
 
 
 def clean_uid(value: str) -> str:
@@ -397,16 +401,19 @@ def create_app() -> Flask:
     def check(session_id):
         s = open_session(session_id)
         body = request.get_json(silent=True) or {}
+        if body.get("challenge"):
+            return answer_challenge(session_id, body)
         mode = s["mode"]
         uid = clean_uid(str(body.get("card_uid", "")))
         simulate = body.get("simulate") if config.DEMO_MODE else None
         if simulate not in ("match", "mismatch"):
             simulate = None
         score, why, student = None, "", None
+        turn = None  # set when a real camera picture was checked
         try:
             if mode == "face" and not (simulate and uid):
                 # No card: find the closest enrolled face in this class.
-                probe = face.embed(face.decode(str(body.get("photo", ""))))
+                probe, turn = face.analyse(face.decode(str(body.get("photo", ""))))
                 faces = {}
                 for r in many("""SELECT f.student_id, f.embedding FROM faces f JOIN enrollments e
                         ON e.student_id=f.student_id WHERE e.class_id=?""", s["class_id"]):
@@ -430,7 +437,8 @@ def create_app() -> Flask:
                     # Anyone with face photos is always really checked. The demo
                     # pretence is only for the sample students, who have none.
                     if stored:
-                        score = face.best_score(face.embed(face.decode(str(body.get("photo", "")))), stored)
+                        probe, turn = face.analyse(face.decode(str(body.get("photo", ""))))
+                        score = face.best_score(probe, stored)
                     elif simulate:
                         score = 0.8 if simulate == "match" else 0.1
                     else:
@@ -440,25 +448,66 @@ def create_app() -> Flask:
         except face.FaceError as e:
             return jsonify(ok=False, title="Try again", why=str(e))  # nothing to record
 
+        key = (str(config.DATA_DIR), session_id, student["id"] if student else None)
         if body.get("auto") and student and not why:
-            key = (str(config.DATA_DIR), session_id, student["id"])
-            seen, in_view[key] = in_view.get(key), time.monotonic()
+            seen = in_view.get(key)
             if seen and time.monotonic() - seen < AWAY_SECONDS:  # still standing there
+                in_view[key] = time.monotonic()
                 return jsonify(ok=True, title="Already checked in", why="", name=student["full_name"], quiet=True)
 
+        if turn is not None and not why:
+            # A photograph can match a face but cannot turn its head when asked.
+            if abs(turn) > FACING:
+                return jsonify(ok=False, title="Try again", why="Look straight at the camera first.")
+            for old in [k for k, v in challenges.items() if time.monotonic() > v["until"] + 60]:
+                del challenges[old]
+            cid, direction = uuid.uuid4().hex, secrets.choice(["left", "right"])
+            challenges[cid] = {"session_id": session_id, "student_id": student["id"], "name": student["full_name"],
+                               "uid": uid, "score": score, "start": turn, "direction": direction,
+                               "auto": bool(body.get("auto")), "until": time.monotonic() + TURN_SECONDS}
+            return jsonify(ok=False, challenge=cid, direction=direction, name=student["full_name"],
+                           title=f"Turn your head {direction}")
+
+        return finish(session_id, uid, student["id"] if student else None,
+                      student["full_name"] if student else "Unknown card", score, why)
+
+    def answer_challenge(session_id, body):
+        cid = str(body.get("challenge"))
+        ch = challenges.get(cid)
+        if not ch or ch["session_id"] != session_id:
+            return jsonify(ok=False, title="Try again", why="That check expired. Start again.")
+        passed = False
+        if time.monotonic() <= ch["until"]:
+            try:
+                probe, turn = face.analyse(face.decode(str(body.get("photo", ""))))
+            except face.FaceError:
+                return jsonify(pending=True)
+            sign = 1 if ch["direction"] == "left" else -1
+            stored = [r[0] for r in many("SELECT embedding FROM faces WHERE student_id=?", ch["student_id"])]
+            passed = bool(stored) and sign * (turn - ch["start"]) >= TURNED \
+                and face.best_score(probe, stored) >= MATCH_THRESHOLD  # still the same person
+            if not passed:
+                return jsonify(pending=True)
+        del challenges[cid]
+        key = (str(config.DATA_DIR), session_id, ch["student_id"])
+        if ch["auto"]:  # after a failure, wait a little before the camera asks again
+            in_view[key] = time.monotonic() - (0 if passed else AWAY_SECONDS - 15)
+        return finish(session_id, ch["uid"], ch["student_id"], ch["name"], ch["score"],
+                      "" if passed else "Head turn not seen.", liveness="passed" if passed else "failed")
+
+    def finish(session_id, uid, student_id, name, score, why, liveness=None):
         at = now()
         db.record_scan({"event_id": uuid.uuid4().hex, "scanned_at": at, "card_uid": uid,
-                        "session_id": session_id, "device_id": "kiosk",
-                        "student_id": student["id"] if student else None,
+                        "session_id": session_id, "device_id": "kiosk", "student_id": student_id,
+                        "liveness": liveness,
                         "face_score": None if score is None else round(score, 4)})
-        name = student["full_name"] if student else "Unknown card"
         if why:
             return jsonify(ok=False, title="Not marked", why=why, name=name)
         title = "Checked in"
-        mark = one("SELECT arrived_at FROM marks WHERE session_id=? AND student_id=?", session_id, student["id"])
+        mark = one("SELECT arrived_at FROM marks WHERE session_id=? AND student_id=?", session_id, student_id)
         if not mark:
             with con():
-                con().execute("INSERT INTO marks VALUES(?,?,?)", (session_id, student["id"], at))
+                con().execute("INSERT INTO marks VALUES(?,?,?)", (session_id, student_id, at))
         else:
             stayed = datetime.fromisoformat(at) - datetime.fromisoformat(mark["arrived_at"])
             title = "Departure recorded" if stayed.total_seconds() >= 600 else "Already checked in"
