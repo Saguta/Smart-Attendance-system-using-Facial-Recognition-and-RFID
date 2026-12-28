@@ -6,7 +6,10 @@
   <label>Full name<input name="full_name" id="full_name" value="{{ form.full_name }}" required></label>
   <label>Email<input type="email" name="email" id="email" value="{{ form.email }}" required></label>
   <label>Password (8 characters or more)<input type="password" name="password" id="password" minlength="8" required></label>
-  {% if role == 'teacher' %}
+  {% if role != 'admin' %}<label>Department<input name="department" id="department" value="{{ form.department }}"></label>{% endif %}
+  {% if role == 'admin' %}
+    <p>This creates the one administrator account for a new installation.</p>
+  {% elif role == 'teacher' %}
     <label>Teacher code<input name="teacher_code" id="teacher_code" required></label>
   {% else %}
     <label>Student number<input name="student_number" id="student_number" value="{{ form.student_number }}" required></label>

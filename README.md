@@ -1,6 +1,9 @@
 # Smart attendance system (facial recognition + RFID)
 
-A student is marked present only when the card and the face belong to the same enrolled person.
+A rebuild of our 2020 RFID and face recognition attendance project. By default a student is marked
+present only when the card and the face belong to the same enrolled person. For each session a teacher
+can instead choose card only or face only. A second check-in 10 minutes or more after arriving is
+recorded as the departure.
 
 > **Status:** first version. The Python code has not been run or tested yet, the Arduino
 > sketch has not been compiled, and the Fabric notebook has not been run in Fabric.
@@ -31,7 +34,10 @@ RC522 + Arduino Mega --serial--> bridge --HTTP--> web app (Flask, SQLite, webcam
 
 Data is stored in `%LOCALAPPDATA%\SmartAttendance`, outside this folder, so it is not uploaded to GitHub or OneDrive.
 
-**Demo sign-in** (password `demo1234`): teacher `rudo@example.com`, student `tariro@example.com`.
+**Administrator:** on a new installation open `/signup/admin` once. The administrator can edit and
+remove students and teachers.
+
+**Demo sign-in** (password `demo1234`): admin `admin@example.com`, teacher `rudo@example.com`, student `tariro@example.com`.
 
 **Real sign-up:** teachers need the code `TEACH-2026` (change it by setting `SA_TEACHER_CODE`).
 Students take face photos with the webcam and can leave the card number empty to get a virtual card.
@@ -56,6 +62,15 @@ unknown cards, borrowed cards, double taps, re-sent events and broken records.
 ## Microsoft Fabric
 
 See `fabric/medallion_notebook.py`. It uses the same `pipeline/transforms.py` as the local run.
+
+## Changes from the 2020 version
+
+| 2020 | Now | Note |
+|---|---|---|
+| `face_recognition` (dlib) | OpenCV YuNet and SFace | No C++ build step on Windows |
+| MySQL | SQLite, plus Delta tables for reporting | No database server to install |
+| Card number sent in decimal | Hexadecimal with leading zeros | Old stored card numbers will not match |
+| Report wiring table has RST on pin 9 | RST on pin 5 | Pin 5 is what the report's own sketch used |
 
 ## Limits
 

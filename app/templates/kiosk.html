@@ -1,10 +1,11 @@
 {% extends "base.html" %}
 {% block body %}
 <h1>Check in: {{ s.code }} {{ s.name }}</h1>
-<p>Started {{ s.started_at[11:16] }}. Late after {{ s.late_after_min }} minutes.</p>
+<p>Started {{ s.started_at[11:16] }}. Late after {{ s.late_after_min }} minutes.
+  {{ {'both': 'Card and face are both checked.', 'rfid': 'Card only: a borrowed card will be accepted.', 'face': 'Face only: no card needed, just press Check in.'}[s.mode] }}</p>
 <video muted playsinline></video>
 <form class="stack" id="tap">
-  <label>Card number (type it, or let the reader fill it in)<input id="card" autocomplete="off" required></label>
+  <label>Card number (type it, or let the reader fill it in)<input id="card" autocomplete="off" {{ '' if s.mode == 'face' else 'required' }}></label>
   <label>Or pick a student's card (stands in for tapping it)<select id="pick"><option value="">Choose</option>
     {% for r in roster %}<option value="{{ r.card_uid }}">{{ r.full_name }} ({{ r.card_uid }})</option>{% endfor %}</select></label>
   <label>Picture instead of the camera (optional)<input type="file" id="file" accept="image/*"></label>
@@ -22,7 +23,7 @@ const result = $('result');
 let busy = false;
 $('pick').onchange = e => $('card').value = e.target.value;
 async function checkIn() {
-  if (busy || !$('card').value) return;
+  if (busy || (!$('card').value && {{ (s.mode != 'face')|tojson }})) return;
   busy = true; result.className = ''; result.textContent = 'Checking...';
   try {
     const file = $('file').files[0];

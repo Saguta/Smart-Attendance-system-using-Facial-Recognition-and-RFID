@@ -17,7 +17,7 @@ def test_sample_data_gives_expected_results(sample_landing):
     counts = run(sample_landing)
     events = Counter(r["status"] for r in read(sample_landing, "silver/attendance_events"))
     attendance = Counter(r["status"] for r in read(sample_landing, "gold/attendance"))
-    for status in ("present", "late", "duplicate", "refused"):
+    for status in ("present", "late", "duplicate", "departure", "refused"):
         assert events[status] == EXPECTED[status], status
     for status in ("present", "late", "absent"):
         assert attendance[status] == EXPECTED[status], status

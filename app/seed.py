@@ -26,13 +26,14 @@ def seed() -> bool:
                         (t["teacher_id"], t["full_name"], t["email"], pw))
         for s in rows("students"):
             email = s["full_name"].split()[0].lower() + "@example.com"
-            con.execute("INSERT INTO users VALUES(?,'student',?,?,?,?,?)",
+            con.execute("INSERT INTO users(id,role,full_name,email,password_hash,student_number,card_uid) VALUES(?,'student',?,?,?,?,?)",
                         (s["student_id"], s["full_name"], email, pw, s["student_number"], s["card_uid"]))
+        con.execute("INSERT INTO users(role,full_name,email,password_hash) VALUES('admin','Demo Admin','admin@example.com',?)", (pw,))
         for c in rows("classes"):
             con.execute("INSERT INTO classes VALUES(?,?,?,?,?)",
                         (c["class_id"], c["code"], c["name"], c["teacher_id"], c["late_after_min"]))
         con.executemany("INSERT INTO enrollments VALUES(:class_id,:student_id)", rows("enrollments"))
-        con.executemany("INSERT INTO sessions VALUES(:session_id,:class_id,:started_at,:started_at)", rows("sessions"))
+        con.executemany("INSERT INTO sessions(id,class_id,started_at,ended_at) VALUES(:session_id,:class_id,:started_at,:started_at)", rows("sessions"))
     con.close()
     shutil.copy(SAMPLE / "scans.jsonl", db.landing("scans") / "sample.jsonl")
     db.export_reference()

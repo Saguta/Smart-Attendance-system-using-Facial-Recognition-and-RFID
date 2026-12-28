@@ -7,9 +7,10 @@ from app import config
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS users(
-  id INTEGER PRIMARY KEY, role TEXT NOT NULL CHECK(role IN ('teacher','student')),
+  id INTEGER PRIMARY KEY, role TEXT NOT NULL CHECK(role IN ('admin','teacher','student')),
   full_name TEXT NOT NULL, email TEXT NOT NULL UNIQUE, password_hash TEXT NOT NULL,
-  student_number TEXT UNIQUE, card_uid TEXT UNIQUE);
+  student_number TEXT UNIQUE, card_uid TEXT UNIQUE,
+  department TEXT NOT NULL DEFAULT '', active INTEGER NOT NULL DEFAULT 1);
 CREATE TABLE IF NOT EXISTS faces(
   id INTEGER PRIMARY KEY, student_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
   embedding BLOB NOT NULL);
@@ -21,7 +22,11 @@ CREATE TABLE IF NOT EXISTS enrollments(
   PRIMARY KEY(class_id, student_id));
 CREATE TABLE IF NOT EXISTS sessions(
   id INTEGER PRIMARY KEY, class_id INTEGER NOT NULL REFERENCES classes(id),
-  started_at TEXT NOT NULL, ended_at TEXT);
+  started_at TEXT NOT NULL, ended_at TEXT,
+  mode TEXT NOT NULL DEFAULT 'both' CHECK(mode IN ('both','rfid','face')));
+CREATE TABLE IF NOT EXISTS marks(
+  session_id INTEGER NOT NULL, student_id INTEGER NOT NULL, arrived_at TEXT NOT NULL,
+  PRIMARY KEY(session_id, student_id));
 """
 
 
@@ -53,7 +58,7 @@ def export_reference() -> None:
         "students": "SELECT id AS student_id, full_name, student_number, card_uid FROM users WHERE role='student'",
         "classes": "SELECT id AS class_id, code, name, late_after_min FROM classes",
         "enrollments": "SELECT class_id, student_id FROM enrollments",
-        "sessions": "SELECT id AS session_id, class_id, started_at FROM sessions",
+        "sessions": "SELECT id AS session_id, class_id, started_at, mode FROM sessions",
     }
     con = connect()
     for name, sql in queries.items():

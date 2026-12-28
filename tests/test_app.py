@@ -102,3 +102,32 @@ def test_reader_bridge(app):
 def test_real_face_models_load_and_reject_empty_picture():
     with pytest.raises(face.FaceError, match="No face"):
         face.embed(face.decode(BLANK))
+
+
+def test_session_modes_departure_and_admin(app, monkeypatch):
+    t, s = teacher(app), student(app, monkeypatch)
+    post(t, "/classes", code="CS1", name="Class", late_after_min="10")
+    post(s, "/classes/1/join")
+    post(t, "/classes/1/start", mode="rfid")
+    token = csrf(t)
+
+    def check(n, **body):
+        return t.post(f"/kiosk/{n}/check", json=body, headers={"X-CSRF": token}).get_json()
+
+    assert check(1, card_uid="AABBCCDD")["title"] == "Checked in"
+    assert check(1, card_uid="AABBCCDD")["title"] == "Already checked in"
+    with db.connect() as con:
+        con.execute("UPDATE marks SET arrived_at='2020-01-01T08:00:00'")
+    assert check(1, card_uid="AABBCCDD")["title"] == "Departure recorded"
+    post(t, "/kiosk/1/end")
+    post(t, "/classes/1/start", mode="face")
+    assert check(2, photo="me")["name"] == "S One"
+    assert check(2, photo="friend")["why"] == "Face not recognised in this class."
+
+    admin = app.test_client()
+    post(admin, "/signup/admin", full_name="A", email="a@example.com", password="password1")
+    assert app.test_client().get("/signup/admin").status_code == 403
+    assert t.post("/admin/users/2/remove", data={"csrf": token}).status_code == 403
+    post(admin, "/admin/users/2/remove")
+    assert db.connect().execute("SELECT COUNT(*) FROM faces").fetchone()[0] == 0
+    assert s.get("/dashboard").status_code == 302  # signed out

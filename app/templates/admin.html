@@ -1,0 +1,21 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Students and teachers</h1>
+<p>People add themselves on the sign-up pages. Here you can correct or remove them.</p>
+{% for u in users %}
+<h2>{{ u.full_name }} ({{ u.role }})</h2>
+<form class="row" method="post" action="{{ url_for('edit_user', user_id=u.id) }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Name<input name="full_name" id="name-{{ u.id }}" value="{{ u.full_name }}" required></label>
+  <label>Department<input name="department" id="dept-{{ u.id }}" value="{{ u.department }}"></label>
+  {% if u.role == 'student' %}
+  <label>Student number<input name="student_number" id="number-{{ u.id }}" value="{{ u.student_number }}" required></label>
+  <label>Card number<input name="card_uid" id="card-{{ u.id }}" value="{{ u.card_uid }}" required></label>
+  {% endif %}
+  <button>Save</button>
+</form>
+<form method="post" action="{{ url_for('remove_user', user_id=u.id) }}" onsubmit="return confirm('Remove this account and its face data?')">
+  <input type="hidden" name="csrf" value="{{ csrf }}"><p><button class="plain">Remove</button></p>
+</form>
+{% else %}<p>Nobody has signed up yet.</p>{% endfor %}
+{% endblock %}

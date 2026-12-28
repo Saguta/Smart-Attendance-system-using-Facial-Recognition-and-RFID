@@ -13,12 +13,15 @@ except ImportError:  # Fabric: the files sit side by side
     from threshold import MATCH_THRESHOLD
 
 SCHEMAS = {
-    "scans": ["event_id", "scanned_at", "card_uid", "session_id", "device_id", "face_score"],
+    "scans": ["event_id", "scanned_at", "card_uid", "session_id", "device_id", "face_score", "student_id"],
     "students": ["student_id", "full_name", "student_number", "card_uid"],
     "classes": ["class_id", "code", "name", "late_after_min"],
     "enrollments": ["class_id", "student_id"],
-    "sessions": ["session_id", "class_id", "started_at"],
+    "sessions": ["session_id", "class_id", "started_at", "mode"],
 }
+
+
+MIN_STAY_MIN = 10  # a later scan this long after arriving counts as leaving
 
 
 def silver(bronze: dict) -> dict:
@@ -37,14 +40,16 @@ def silver(bronze: dict) -> dict:
         num("student_id", "long").alias("student_id")).dropDuplicates()
     sessions = bronze["sessions"].select(
         num("session_id", "long").alias("session_id"), num("class_id", "long").alias("class_id"),
-        ts("started_at").alias("started_at")).dropDuplicates(["session_id"])
+        ts("started_at").alias("started_at"),
+        F.coalesce("mode", F.lit("both")).alias("mode")).dropDuplicates(["session_id"])
 
     scans = bronze["scans"].select(
         "event_id", ts("scanned_at").alias("scanned_at"), uid.alias("card_uid"),
         num("session_id", "long").alias("session_id"), "device_id",
-        num("face_score", "double").alias("face_score"))
+        num("face_score", "double").alias("face_score"),
+        num("student_id", "long").alias("known_id"))
     # Known session ids are needed to separate usable rows from broken ones.
-    scans = scans.join(sessions.select("session_id", "class_id", "started_at"), "session_id", "left")
+    scans = scans.join(sessions.select("session_id", "class_id", "started_at", "mode"), "session_id", "left")
 
     problem = (F.when(F.col("event_id").isNull(), "missing event id")
                .when(F.col("scanned_at").isNull(), "bad timestamp")
@@ -55,20 +60,28 @@ def silver(bronze: dict) -> dict:
         "event_id", "card_uid", "session_id", "device_id", "problem")
     good = scans.filter(F.col("problem").isNull()).drop("problem").dropDuplicates(["event_id"])
 
-    good = (good
-            .join(students.select("card_uid", "student_id", "full_name"), "card_uid", "left")
+    # The app records who the card belonged to at the time, so changing a card keeps history.
+    # Records without it (such as the sample data) are matched on the card number.
+    by_card = students.filter(F.col("card_uid") != "").select("card_uid", F.col("student_id").alias("card_owner"))
+    good = (good.join(by_card, "card_uid", "left")
+            .withColumn("student_id", F.coalesce("known_id", "card_owner"))
+            .join(students.select("student_id", "full_name"), "student_id", "left")
             .join(enrollments.withColumn("enrolled", F.lit(True)), ["class_id", "student_id"], "left"))
     refusal = (F.when(F.col("student_id").isNull(), "unknown card")
                .when(F.col("enrolled").isNull(), "not in this class")
-               .when(F.col("face_score").isNull() | (F.col("face_score") < MATCH_THRESHOLD), "face mismatch"))
+               .when((F.col("mode") != "rfid")
+                     & (F.col("face_score").isNull() | (F.col("face_score") < MATCH_THRESHOLD)), "face mismatch"))
     good = good.withColumn("refusal", refusal)
 
-    # The first accepted scan per student per session counts; later ones are duplicates.
+    # The first accepted scan is the arrival. Later ones are a departure or an accidental duplicate.
     order = Window.partitionBy("session_id", "student_id", "refusal").orderBy("scanned_at", "event_id")
     minutes = (F.unix_timestamp("scanned_at") - F.unix_timestamp("started_at")) / 60
     good = (good.join(classes.select("class_id", "late_after_min"), "class_id", "left")
             .withColumn("nth", F.row_number().over(order))
+            .withColumn("arrived", F.min("scanned_at").over(Window.partitionBy("session_id", "student_id", "refusal")))
             .withColumn("status", F.when(F.col("refusal").isNotNull(), "refused")
+                        .when((F.col("nth") > 1) & (F.unix_timestamp("scanned_at") - F.unix_timestamp("arrived")
+                                                    >= MIN_STAY_MIN * 60), "departure")
                         .when(F.col("nth") > 1, "duplicate")
                         .when(minutes > F.coalesce("late_after_min", F.lit(10)), "late")
                         .otherwise("present")))
@@ -83,12 +96,15 @@ def gold(s: dict) -> dict:
     events = s["attendance_events"]
     accepted = events.filter(F.col("status").isin("present", "late")).select(
         "session_id", "student_id", "status", F.col("scanned_at").alias("checked_in_at"))
+    left = (events.filter(F.col("status") == "departure")
+            .groupBy("session_id", "student_id").agg(F.max("scanned_at").alias("checked_out_at")))
 
     attendance = (s["sessions"]
                   .join(s["classes"].select("class_id", "code", "name"), "class_id")
                   .join(s["enrollments"], "class_id")
                   .join(s["students"].select("student_id", "full_name", "student_number"), "student_id")
                   .join(accepted, ["session_id", "student_id"], "left")
+                  .join(left, ["session_id", "student_id"], "left")
                   .withColumn("status", F.coalesce("status", F.lit("absent")))
                   .withColumn("session_date", F.to_date("started_at")))
 

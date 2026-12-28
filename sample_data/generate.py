@@ -46,10 +46,13 @@ for day in range(14, 19):  # Monday 14 to Friday 18 December 2026
         for s in roster:
             plan = rng.choices(["present", "late", "absent", "retry", "borrowed", "double"],
                                [62, 12, 10, 6, 5, 5])[0]
+            leaves = plan == "present" and rng.random() < 0.5
             early = start + timedelta(minutes=rng.randint(0, 9), seconds=rng.randint(0, 59))
             uid = s["card_uid"]
             if plan == "present":
                 scan(sid, early, uid, good()); expected["present"] += 1
+                if leaves:
+                    scan(sid, start + timedelta(minutes=55), uid, good()); expected["departure"] += 1
             elif plan == "late":
                 scan(sid, start + timedelta(minutes=rng.randint(12, 35)), uid, good()); expected["late"] += 1
             elif plan == "absent":

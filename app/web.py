@@ -89,7 +89,7 @@ def create_app() -> Flask:
 
     @app.before_request
     def load_user():
-        g.user = one("SELECT * FROM users WHERE id=?", session.get("uid"))
+        g.user = one("SELECT * FROM users WHERE id=? AND active=1", session.get("uid"))
         if request.method == "POST" and request.endpoint != "api_tap":
             token = request.form.get("csrf") or request.headers.get("X-CSRF", "")
             if not secrets.compare_digest(token, session.get("csrf", "-")):
@@ -116,8 +116,11 @@ def create_app() -> Flask:
     # ---------- accounts ----------
     @app.route("/signup/<role>", methods=["GET", "POST"])
     def signup(role):
-        if role not in ("teacher", "student"):
+        if role not in ("admin", "teacher", "student"):
             abort(404)
+        # Only the first administrator can sign up; this is the one-time setup of a new install.
+        if role == "admin" and one("SELECT 1 FROM users WHERE role='admin'"):
+            abort(403)
         if request.method == "POST":
             try:
                 sign_in(create_account(role, request.form))
@@ -136,7 +139,9 @@ def create_app() -> Flask:
             raise ValueError("Use a password of at least 8 characters.")
         number = uid = None
         embeddings = []
-        if role == "teacher":
+        if role == "admin":
+            pass
+        elif role == "teacher":
             if not secrets.compare_digest(form.get("teacher_code", "").encode(), config.TEACHER_CODE.encode()):
                 raise ValueError("That teacher code is not correct.")
         else:
@@ -155,8 +160,9 @@ def create_app() -> Flask:
         try:
             with con():
                 user_id = con().execute(
-                    "INSERT INTO users(role,full_name,email,password_hash,student_number,card_uid) VALUES(?,?,?,?,?,?)",
-                    (role, name, email, generate_password_hash(password), number, uid)).lastrowid
+                    "INSERT INTO users(role,full_name,email,password_hash,student_number,card_uid,department) VALUES(?,?,?,?,?,?,?)",
+                    (role, name, email, generate_password_hash(password), number, uid,
+                     form.get("department", "").strip())).lastrowid
                 con().executemany("INSERT INTO faces(student_id,embedding) VALUES(?,?)",
                                   [(user_id, e.tobytes()) for e in embeddings])
         except sqlite3.IntegrityError:
@@ -166,7 +172,7 @@ def create_app() -> Flask:
     @app.route("/login", methods=["GET", "POST"])
     def login():
         if request.method == "POST":
-            user = one("SELECT * FROM users WHERE email=?", request.form.get("email", "").strip().lower())
+            user = one("SELECT * FROM users WHERE active=1 AND email=?", request.form.get("email", "").strip().lower())
             if user and check_password_hash(user["password_hash"], request.form.get("password", "")):
                 sign_in(user["id"])
                 return redirect(url_for("dashboard"))
@@ -209,6 +215,9 @@ def create_app() -> Flask:
         if not g.user:
             return redirect(url_for("login"))
         me = g.user["id"]
+        if g.user["role"] == "admin":
+            users = many("SELECT * FROM users WHERE active=1 AND role!='admin' ORDER BY role, full_name")
+            return render_template("admin.html", users=users)
         if g.user["role"] == "teacher":
             classes = many("""SELECT c.*, COUNT(e.student_id) AS students,
                 (SELECT id FROM sessions s WHERE s.class_id=c.id AND ended_at IS NULL) AS open_session
@@ -221,6 +230,42 @@ def create_app() -> Flask:
         summary = [r for r in gold("student_summary") if r["student_id"] == me]
         faces = one("SELECT COUNT(*) FROM faces WHERE student_id=?", me)[0]
         return render_template("student.html", classes=classes, summary=summary, faces=faces)
+
+    @app.post("/admin/users/<int:user_id>")
+    @need("admin")
+    def edit_user(user_id):
+        user = one("SELECT * FROM users WHERE id=? AND active=1 AND role!='admin'", user_id) or abort(404)
+        name = request.form.get("full_name", "").strip()
+        number, uid = None, None
+        if user["role"] == "student":
+            number = request.form.get("student_number", "").strip().upper()
+            uid = clean_uid(request.form.get("card_uid"))
+        if not name or (user["role"] == "student" and (not number or not UID.fullmatch(uid))):
+            flash("Name, student number and a valid card number are needed.")
+        else:
+            try:
+                with con():
+                    con().execute("UPDATE users SET full_name=?, department=?, student_number=?, card_uid=? WHERE id=?",
+                                  (name, request.form.get("department", "").strip(), number, uid, user_id))
+                db.export_reference()
+                flash("Saved.")
+            except sqlite3.IntegrityError:
+                flash("That student number or card belongs to someone else.")
+        return redirect(url_for("dashboard"))
+
+    @app.post("/admin/users/<int:user_id>/remove")
+    @need("admin")
+    def remove_user(user_id):
+        # Kept as an inactive record so past attendance stays correct. Face data is erased.
+        with con():
+            changed = con().execute("UPDATE users SET active=0, card_uid=NULL, email='removed-' || id "
+                                    "WHERE id=? AND role!='admin'", (user_id,)).rowcount
+            con().execute("DELETE FROM faces WHERE student_id=?", (user_id,))
+        if not changed:
+            abort(404)
+        db.export_reference()
+        flash("Account removed and face data deleted.")
+        return redirect(url_for("dashboard"))
 
     @app.post("/classes")
     @need("teacher")
@@ -259,7 +304,11 @@ def create_app() -> Flask:
         if row:
             return redirect(url_for("kiosk", session_id=row["id"]))
         with con():
-            sid = con().execute("INSERT INTO sessions(class_id,started_at) VALUES(?,?)", (class_id, now())).lastrowid
+            mode = request.form.get("mode", "both")
+            if mode not in ("both", "rfid", "face"):
+                abort(400)
+            sid = con().execute("INSERT INTO sessions(class_id,started_at,mode) VALUES(?,?,?)",
+                                (class_id, now(), mode)).lastrowid
         return redirect(url_for("kiosk", session_id=sid))
 
     # ---------- kiosk ----------
@@ -291,34 +340,64 @@ def create_app() -> Flask:
     def check(session_id):
         s = open_session(session_id)
         body = request.get_json(silent=True) or {}
+        mode = s["mode"]
         uid = clean_uid(str(body.get("card_uid", "")))
-        if not UID.fullmatch(uid):
-            return jsonify(ok=False, title="Not marked", why="That is not a valid card number.")
-        student = one("SELECT * FROM users WHERE card_uid=?", uid)
-        score, why = None, ""
-        if not student:
-            why = "Card isn't registered."
-        elif not one("SELECT 1 FROM enrollments WHERE class_id=? AND student_id=?", s["class_id"], student["id"]):
-            why = "Not in this class."
-        else:
-            simulate = body.get("simulate") if config.DEMO_MODE else None
-            stored = [r[0] for r in many("SELECT embedding FROM faces WHERE student_id=?", student["id"])]
-            if simulate in ("match", "mismatch"):
-                score = 0.8 if simulate == "match" else 0.1
-            elif not stored:
-                why = "No face photos on file for this student."
+        simulate = body.get("simulate") if config.DEMO_MODE else None
+        if simulate not in ("match", "mismatch"):
+            simulate = None
+        score, why, student = None, "", None
+        try:
+            if mode == "face" and not simulate:
+                # No card: find the closest enrolled face in this class.
+                probe = face.embed(face.decode(str(body.get("photo", ""))))
+                faces = {}
+                for r in many("""SELECT f.student_id, f.embedding FROM faces f JOIN enrollments e
+                        ON e.student_id=f.student_id WHERE e.class_id=?""", s["class_id"]):
+                    faces.setdefault(r["student_id"], []).append(r["embedding"])
+                scores = {sid: face.best_score(probe, stored) for sid, stored in faces.items()}
+                best = max(scores, key=scores.get, default=None)
+                if best is None or scores[best] < MATCH_THRESHOLD:
+                    return jsonify(ok=False, title="Not marked", why="Face not recognised in this class.")
+                student, score = one("SELECT * FROM users WHERE id=?", best), scores[best]
+                uid = student["card_uid"]
             else:
-                try:
-                    score = face.best_score(face.embed(face.decode(str(body.get("photo", "")))), stored)
-                except face.FaceError as e:
-                    return jsonify(ok=False, title="Try again", why=str(e))  # nothing to record
-            if score is not None and score < MATCH_THRESHOLD:
-                why = "Face doesn't match card."
-        db.record_scan({"event_id": uuid.uuid4().hex, "scanned_at": now(), "card_uid": uid,
+                if not UID.fullmatch(uid):
+                    return jsonify(ok=False, title="Not marked", why="That is not a valid card number.")
+                student = one("SELECT * FROM users WHERE card_uid=? AND active=1", uid)
+                if not student:
+                    why = "Card isn't registered."
+                elif not one("SELECT 1 FROM enrollments WHERE class_id=? AND student_id=?", s["class_id"], student["id"]):
+                    why = "Not in this class."
+                elif mode != "rfid":
+                    stored = [r[0] for r in many("SELECT embedding FROM faces WHERE student_id=?", student["id"])]
+                    if simulate:
+                        score = 0.8 if simulate == "match" else 0.1
+                    elif not stored:
+                        why = "No face photos on file for this student."
+                    else:
+                        score = face.best_score(face.embed(face.decode(str(body.get("photo", "")))), stored)
+                    if score is not None and score < MATCH_THRESHOLD:
+                        why = "Face doesn't match card."
+        except face.FaceError as e:
+            return jsonify(ok=False, title="Try again", why=str(e))  # nothing to record
+
+        at = now()
+        db.record_scan({"event_id": uuid.uuid4().hex, "scanned_at": at, "card_uid": uid,
                         "session_id": session_id, "device_id": "kiosk",
+                        "student_id": student["id"] if student else None,
                         "face_score": None if score is None else round(score, 4)})
         name = student["full_name"] if student else "Unknown card"
-        return jsonify(ok=not why, title="Not marked" if why else "Checked in", why=why, name=name)
+        if why:
+            return jsonify(ok=False, title="Not marked", why=why, name=name)
+        title = "Checked in"
+        mark = one("SELECT arrived_at FROM marks WHERE session_id=? AND student_id=?", session_id, student["id"])
+        if not mark:
+            with con():
+                con().execute("INSERT INTO marks VALUES(?,?,?)", (session_id, student["id"], at))
+        else:
+            stayed = datetime.fromisoformat(at) - datetime.fromisoformat(mark["arrived_at"])
+            title = "Departure recorded" if stayed.total_seconds() >= 600 else "Already checked in"
+        return jsonify(ok=True, title=title, why="", name=name)
 
     @app.post("/api/tap")
     def api_tap():

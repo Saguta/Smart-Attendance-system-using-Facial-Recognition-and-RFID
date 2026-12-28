@@ -6,6 +6,7 @@
   {% for c in classes %}
   <tr><td>{{ c.code }}</td><td>{{ c.name }}</td><td>{{ c.students }}</td>
     <td><form method="post" action="{{ url_for('start', class_id=c.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+      {% if not c.open_session %}<select name="mode" id="mode-{{ c.id }}" aria-label="How to check in"><option value="both">Card and face</option><option value="rfid">Card only</option><option value="face">Face only</option></select>{% endif %}
       <button>{{ 'Return to check-in' if c.open_session else 'Start session' }}</button></form></td></tr>
   {% else %}<tr><td colspan="4">No classes yet. Add one below.</td></tr>{% endfor %}
 </table></div>
