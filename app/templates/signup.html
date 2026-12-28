@@ -1,0 +1,19 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>{{ role|capitalize }} sign-up</h1>
+<form class="stack" method="post">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Full name<input name="full_name" id="full_name" value="{{ form.full_name }}" required></label>
+  <label>Email<input type="email" name="email" id="email" value="{{ form.email }}" required></label>
+  <label>Password (8 characters or more)<input type="password" name="password" id="password" minlength="8" required></label>
+  {% if role == 'teacher' %}
+    <label>Teacher code<input name="teacher_code" id="teacher_code" required></label>
+  {% else %}
+    <label>Student number<input name="student_number" id="student_number" value="{{ form.student_number }}" required></label>
+    <label>RFID card number (leave empty to get a virtual card)<input name="card_uid" id="card_uid" value="{{ form.card_uid }}" placeholder="A1B2C3D4"></label>
+    {% include "_face.html" %}
+  {% endif %}
+  <button>Create account</button>
+</form>
+{% endblock %}
+{% block script %}{% if role == 'student' %}<script src="{{ url_for('static', filename='camera.js') }}"></script>{% endif %}{% endblock %}

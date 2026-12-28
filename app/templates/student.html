@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Your attendance</h1>
+<p>Card number: <strong>{{ g.user.card_uid }}</strong></p>
+<h2>Classes</h2>
+<div class="scroll"><table>
+  {% for c in classes %}
+  <tr><td>{{ c.code }}</td><td>{{ c.name }}<br>{{ c.teacher }}</td><td>
+    {% if c.joined %}Joined{% else %}<form method="post" action="{{ url_for('join', class_id=c.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Join</button></form>{% endif %}
+  </td></tr>
+  {% else %}<tr><td>No classes yet. A teacher needs to add one.</td></tr>{% endfor %}
+</table></div>
+<h2>Summary</h2>
+<div class="scroll"><table>
+  <tr><th>Class</th><th>Sessions</th><th>Present</th><th>Late</th><th>Absent</th><th>Attendance</th></tr>
+  {% for r in summary %}<tr><td>{{ r.code }}</td><td>{{ r.expected }}</td><td>{{ r.present }}</td><td>{{ r.late }}</td><td>{{ r.absent }}</td><td>{{ r.attendance_pct }}%</td></tr>
+  {% else %}<tr><td colspan="6">Nothing yet. This fills in after your teacher refreshes the reports.</td></tr>{% endfor %}
+</table></div>
+<h2>Face data</h2>
+<p>{{ faces }} face template(s) stored.</p>
+{% if faces %}
+<form method="post" action="{{ url_for('delete_face') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="plain">Delete my face data</button></form>
+{% else %}
+<form class="stack" method="post" action="{{ url_for('add_face') }}"><input type="hidden" name="csrf" value="{{ csrf }}">{% include "_face.html" %}<button>Save face photos</button></form>
+{% endif %}
+{% endblock %}
+{% block script %}<script src="{{ url_for('static', filename='camera.js') }}"></script>{% endblock %}

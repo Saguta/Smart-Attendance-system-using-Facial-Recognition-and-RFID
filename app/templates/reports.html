@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Reports</h1>
+<p>These tables come from the gold layer. Refreshing runs the Spark pipeline and can take a minute.</p>
+<form method="post" action="{{ url_for('refresh') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button>Refresh reports</button></form>
+<h2>By session</h2>
+<div class="scroll"><table><tr><th>Date</th><th>Class</th><th>Expected</th><th>Present</th><th>Late</th><th>Absent</th><th>Attendance</th></tr>
+{% for r in daily %}<tr><td>{{ r.session_date }}</td><td>{{ r.code }}</td><td>{{ r.expected }}</td><td>{{ r.present }}</td><td>{{ r.late }}</td><td>{{ r.absent }}</td><td>{{ r.attendance_pct }}%</td></tr>
+{% else %}<tr><td colspan="7">No data yet.</td></tr>{% endfor %}</table></div>
+<h2>By student, lowest first</h2>
+<div class="scroll"><table><tr><th>Class</th><th>Student</th><th>Number</th><th>Present</th><th>Late</th><th>Absent</th><th>Attendance</th></tr>
+{% for r in students %}<tr><td>{{ r.code }}</td><td>{{ r.full_name }}</td><td>{{ r.student_number }}</td><td>{{ r.present }}</td><td>{{ r.late }}</td><td>{{ r.absent }}</td><td>{{ r.attendance_pct }}%</td></tr>
+{% else %}<tr><td colspan="7">No data yet.</td></tr>{% endfor %}</table></div>
+<h2>Latest refused scans</h2>
+<div class="scroll"><table><tr><th>When</th><th>Class</th><th>Card</th><th>Card holder</th><th>Reason</th></tr>
+{% for r in refused %}<tr><td>{{ r.scanned_at.strftime('%d %b %H:%M') }}</td><td>{{ r.code }}</td><td>{{ r.card_uid }}</td><td>{{ r.full_name or 'Unknown' }}</td><td>{{ r.refusal }}</td></tr>
+{% else %}<tr><td colspan="5">None.</td></tr>{% endfor %}</table></div>
+{% endblock %}

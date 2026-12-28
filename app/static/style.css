@@ -1,0 +1,20 @@
+:root{color-scheme:light dark;--bg:light-dark(#fff,#101418);--ink:light-dark(#101418,#f3f5f6);--line:light-dark(#d5dade,#343d45);--bad:light-dark(#b3261e,#ff9d94)}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Manrope,"Segoe UI",system-ui,sans-serif}
+header{background:#ffd84a;color:#101418;display:flex;flex-wrap:wrap;gap:8px 20px;align-items:center;padding:12px max(5vw,16px)}
+header a{color:inherit;font-weight:600}header a.brand{margin-right:auto;font-weight:700;text-decoration:none}
+main{max-width:1000px;margin:0 auto;padding:24px 16px 64px}
+h1{font-size:34px;line-height:1.1;margin:8px 0 20px}h2{margin:36px 0 12px}
+form.stack{display:grid;gap:14px;max-width:440px}label{display:grid;gap:4px;font-weight:600}
+label.check{display:flex;gap:10px;font-weight:400;align-items:start}
+input,select{font:inherit;padding:10px;border:1px solid var(--line);border-radius:8px;background:var(--bg);color:var(--ink);width:100%}
+input[type=checkbox]{width:20px;height:20px;flex:none}
+button,.button{font:inherit;font-weight:600;min-height:44px;padding:8px 16px;border:2px solid #101418;border-radius:8px;background:#ffd84a;color:#101418;cursor:pointer}
+button.plain{background:transparent;color:inherit;border-color:var(--line)}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:end}
+video,canvas.preview{width:100%;max-width:440px;border-radius:10px;background:#000}
+.shots{display:flex;gap:8px;flex-wrap:wrap}.shots img{width:96px;border-radius:6px}
+.scroll{overflow-x:auto}table{width:100%;border-collapse:collapse}th,td{text-align:left;padding:10px 12px 10px 0;border-bottom:1px solid var(--line)}
+.flash{border:2px solid #ffd84a;border-radius:8px;padding:10px 14px;margin:0 0 16px}
+#result{border:2px solid var(--line);border-radius:10px;padding:14px;margin-top:16px;font-size:20px}
+#result.ok{background:#ffd84a;color:#101418}#result.no{border-color:var(--bad);color:var(--bad)}

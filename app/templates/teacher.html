@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block body %}
+<h1>Your classes</h1>
+<div class="scroll"><table>
+  <tr><th>Code</th><th>Name</th><th>Students</th><th></th></tr>
+  {% for c in classes %}
+  <tr><td>{{ c.code }}</td><td>{{ c.name }}</td><td>{{ c.students }}</td>
+    <td><form method="post" action="{{ url_for('start', class_id=c.id) }}"><input type="hidden" name="csrf" value="{{ csrf }}">
+      <button>{{ 'Return to check-in' if c.open_session else 'Start session' }}</button></form></td></tr>
+  {% else %}<tr><td colspan="4">No classes yet. Add one below.</td></tr>{% endfor %}
+</table></div>
+<h2>Add a class</h2>
+<form class="stack" method="post" action="{{ url_for('new_class') }}">
+  <input type="hidden" name="csrf" value="{{ csrf }}">
+  <label>Code<input name="code" id="code" placeholder="CS101" required></label>
+  <label>Name<input name="name" id="name" required></label>
+  <label>Late after (minutes)<input type="number" name="late_after_min" id="late_after_min" value="10" min="0" max="180" required></label>
+  <button>Add class</button>
+</form>
+{% endblock %}

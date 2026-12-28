@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}Smart Attendance{% endblock %}</title>
+<link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}">
+</head>
+<body>
+<header>
+  <a class="brand" href="/">Smart Attendance</a>
+  {% if g.user %}
+    <a href="{{ url_for('dashboard') }}">{{ g.user.full_name }}</a>
+    {% if g.user.role == 'teacher' %}<a href="{{ url_for('reports') }}">Reports</a>{% endif %}
+    <form method="post" action="{{ url_for('logout') }}"><input type="hidden" name="csrf" value="{{ csrf }}"><button class="plain">Sign out</button></form>
+  {% else %}
+    <a href="{{ url_for('login') }}">Sign in</a>
+    <a href="{{ url_for('signup', role='student') }}">Student sign-up</a>
+    <a href="{{ url_for('signup', role='teacher') }}">Teacher sign-up</a>
+  {% endif %}
+</header>
+<main>
+  {% for m in get_flashed_messages() %}<p class="flash" role="status">{{ m }}</p>{% endfor %}
+  {% block body %}{% endblock %}
+</main>
+{% block script %}{% endblock %}
+</body>
+</html>
